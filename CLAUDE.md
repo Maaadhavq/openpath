@@ -16,7 +16,7 @@ Version: Saturday 28 Nov 2026, 3 AM IST. Team lead: Madhav K. The working build 
   - the app is plain JavaScript: no framework, no bundler, no build step
   - the server is FastAPI, with no database server
   - ask before adding any dependency not listed in section 7
-- **The prototype is the source of truth:** `reference/openpath_prototype.html` defines the data, rules, copy and look. Port it; do not redesign it. Its 47 rule tests must still pass with the same results.
+- **The prototype is the source of truth:** `reference/openpath_prototype.html` defines the data, rules and copy. Port it; do not redesign it. Its 47 rule tests must still pass with the same results. The look was redesigned on 28 Nov at the team lead's request; `docs/DESIGN.md` now defines it (section 11).
 - **Privacy and secrets:**
   - never put the Sarvam API key in the app, the repo or logs
   - never send a student's profile (gender, class, school, medium, community, income, documents) to the server
@@ -349,7 +349,7 @@ Pin exact versions after the first working install (`pip freeze`). No Node toolc
 - **Manifest:**
   - `name` and `short_name`: `"OpenPath"`
   - `start_url` and `scope`: `"/"`; `display: "standalone"`; `lang: "ta"`
-  - `background_color: "#f2f4f2"`, `theme_color: "#1e6b52"`
+  - `background_color: "#f3f5f4"`, `theme_color: "#0a4f5e"` (the phone's header band, so the status bar and header read as one)
   - icons at 192 and 512, plus a maskable 512
 - **Service worker (`sw.js`):**
   - **Version:** `const CACHE = 'op-v<N>'`. Bump N on every deploy, otherwise phones keep the old version.
@@ -601,7 +601,7 @@ Student said: "<transcript>"
   - how many finished the plan
   - how many need help, by blocker type (for example "4 need a bank account")
 - **Table:** Student, Path, Progress, Blocker, Updated.
-  - The live row is marked "(live)".
+  - The live row is marked with a dot and "live".
   - When the live row changes, its background changes briefly. No other animation.
 - **Privacy panels:**
   - "What the phone sent": a `<details>` showing `last_event` as JSON
@@ -735,19 +735,21 @@ Open `http://localhost:8000`; the microphone works on localhost.
 ---
 
 ## 11. Design rules (UI)
-Keep the prototype's flat look.
+**Redesigned on 28 Nov at the team lead's request:** Kanchipuram silk colours, pulli kolam dots, and Tamil-first type by Indian designers. **`docs/DESIGN.md` is the source of truth for the look:** the tokens with their light and dark values, which colour each status word uses, the type, where dots may appear, and the sources. Read it before changing any colour, font or icon. It replaces the prototype's green and ochre tokens.
 
-**Tokens:**
+**Tokens** (light; dark values are in `docs/DESIGN.md`):
 ```
---bg #f2f4f2   --surface #ffffff   --ink #1f2421   --muted #56605b   --line #c9d0cb   --tint #eef2ef
---green #1e6b52   --on-green #ffffff   --green-tint #ddebe4   --ochre #94580b   --ochre-tint #f8ebd6   --no #7f8682
-font: "Noto Sans Tamil", "Nirmala UI", "Latha", "Segoe UI", system-ui, Roboto, Arial, sans-serif
+--sunnambu #f3f5f4 (page)   --maavu #ffffff (surface)   --mai #18212b (text)   --muted #4f5d63   --line #c3cfd1   --tint #e8eff0
+--mayil #0e5e6f (primary)   --on-mayil #ffffff   --mayil-tint #d9ecef   --band #0a4f5e (phone header)
+--arakku #9b2335 (needs help, blockers)   --mambazham #f2a900 (fills only)   --mambazham-ink #7f5300 (text)   --ilai #2f6b2f (yes)   --no #5d6a6f
+headings: "Anek Tamil" 700   body: "Mukta Malar" 400/600   (self-hosted in app/fonts/, precached; never a font CDN)
 ```
-The prototype also has dark-mode tokens; keep them.
+`tests/e2e/test_design.py` checks that every text colour meets WCAG AA on each surface it sits on, in light and dark.
 
 **Rules:**
 - **Type:** readable, with normal letter spacing. No decorative serif, no italics, and monospace only for codes and JSON.
-- **No decoration:** no pills, badges, eyebrow headings, all-caps labels or decorative numbering. Use plain words for status, such as "Likely now" or "(live)".
+- **No decoration:** no pills, badges, eyebrow headings, all-caps labels or decorative numbering. Use plain words for status, such as "Likely eligible" or "live".
+- **Dots only where they mean something:** one dot per plan step (filled when done), the three picture-PIN dots, the live dot, and the kolam drawing for empty states and the icon. Never as wallpaper.
 - **Surfaces:**
   - flat fills on `--tint`
   - borders only where they mark a control or a table cell

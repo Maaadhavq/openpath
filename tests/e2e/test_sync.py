@@ -46,7 +46,7 @@ def test_offline_queue_then_sync_to_teacher(page, context, server, shot):
     # the teacher page picks it up on its next poll
     teacher.wait_for_function("document.querySelector(\"tr[data-roll='10B-07']\").innerText.includes('1/7')", timeout=8000)
     t = teacher.inner_text("tr[data-roll='10B-07']")
-    assert "Lab technician" in t and "Bank account" in t and "(live)" in t
+    assert "Lab technician" in t and "Bank account" in t and "live" in t
     teacher.click("[data-tab=overview]")
     sent = json.loads(teacher.inner_text("#lastEvent"))
     assert ALLOWED <= set(sent) <= ALLOWED | {"weeks", "next_task"} and sent["plan_done"] == "1/7"

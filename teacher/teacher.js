@@ -32,6 +32,15 @@
       var e = new Error('HTTP ' + r.status); e.status = r.status; throw e;
     });
   }
+  var KOLAM = '<svg class="kolam" viewBox="0 0 60 60" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="12" r="2.2"/><circle cx="30" cy="12" r="2.2"/><circle cx="48" cy="12" r="2.2"/><circle cx="12" cy="30" r="2.2"/><circle cx="48" cy="30" r="2.2"/><circle cx="12" cy="48" r="2.2"/><circle cx="30" cy="48" r="2.2"/><circle cx="48" cy="48" r="2.2"/></g><path d="M30 30C22 22 22 3 30 3C38 3 38 22 30 30C38 22 57 22 57 30C57 38 38 38 30 30C38 38 38 57 30 57C22 57 22 38 30 30C22 38 3 38 3 30C3 22 22 22 30 30Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  // pulli: one dot per plan step, grouped by week; filled when done
+  function pulli(weeks, done, total){
+    var groups = weeks && weeks.length ? weeks.map(function(w){ var p = w.split('/'); return [+p[0], +p[1]]; }) : [[done || 0, total || 0]];
+    return '<span class="pulli" role="img" aria-label="' + (done || 0) + ' of ' + (total || 0) + ' steps done">' + groups.map(function(g){
+      var h = ''; for (var i = 0; i < g[1]; i++) h += '<i class="pd' + (i < g[0] ? ' on' : '') + '"></i>';
+      return '<span class="wk">' + h + '</span>';
+    }).join('') + '</span>';
+  }
   function needWords(g){ return g.count + ' ' + (g.count === 1 ? g.need.en[0] : g.need.en[1]); }
   function needTa(g){ return g.count + ' பேருக்கு ' + g.need.ta; }
   function label(status){ var L = S.data && S.data.status_labels; return L && L[status] ? L[status] : { en: status, ta: '' }; }
@@ -91,7 +100,7 @@
       $('notice').textContent = 'Could not reach the server' + (S.failures > 1 ? ' (' + S.failures + ' tries)' : '') + '. The free server may be waking up; this keeps trying every 3 seconds.';
     });
   }
-  // A live student's row turns ochre for a moment when her phone sends something new.
+  // A live student's row turns mango for a moment when her phone sends something new.
   function markFlashes(){
     var now = {};
     S.data.students.forEach(function(s){ if (s.live) now[s.roll] = [s.path, s.plan_done, s.blocker, s.step, s.last_event_at].join('|'); });
@@ -122,15 +131,16 @@
   }
 
   /* ---------------- overview ---------------- */
-  function fig(value, en, ta, warn){ return '<div class="fig' + (warn ? ' alert' : '') + '"><b>' + value + '</b><span>' + esc(en) + ' <span class="ta">' + esc(ta) + '</span></span></div>'; }
+  // tone: 'fig-help' (crimson, as "Needs help" in the table) or 'fig-stale' (mango ink, as "No update"); none when the count is 0
+  function fig(value, en, ta, tone){ return '<div class="fig' + (tone ? ' ' + tone : '') + '"><b>' + value + '</b><span>' + esc(en) + ' <span class="ta">' + esc(ta) + '</span></span></div>'; }
   function renderOverview(){
     var d = S.data, m = d.summary;
     var max = Math.max.apply(null, m.path_mix.map(function(p){ return p.count; }).concat([1]));
     var h = '<div class="figs">' +
       fig(m.chose_path + ' of ' + m.total, 'chose a path', 'பாதை தேர்ந்தெடுத்தனர்') +
       fig(m.on_track, 'on track or done', 'சரியாகப் போகின்றனர்') +
-      fig(m.need_help, 'need help with a document', 'ஆவண உதவி தேவை', m.need_help > 0) +
-      fig(m.inactive, 'no update for 7+ days', '7 நாளுக்கு மேல் புதுப்பிப்பு இல்லை', m.inactive > 0) + '</div>';
+      fig(m.need_help, 'need help with a document', 'ஆவண உதவி தேவை', m.need_help > 0 && 'fig-help') +
+      fig(m.inactive, 'no update for 7+ days', '7 நாளுக்கு மேல் புதுப்பிப்பு இல்லை', m.inactive > 0 && 'fig-stale') + '</div>';
     h += '<div class="grid2"><section class="box"><div class="box-head"><h2>This week <span class="ta">இந்த வாரம்</span></h2><button class="btn link" data-goto="actions">All actions</button></div>' +
       (m.groups.length ? m.groups.map(function(g){
         return '<div class="group"><b>' + esc(needWords(g)) + ' <span class="ta">' + esc(needTa(g)) + '</span></b>' +
@@ -139,7 +149,7 @@
     h += '<section class="box" id="feed"><h2>Live from the phones <span class="ta">போன்களிலிருந்து</span></h2>' +
       (d.feed.length ? '<ul class="feed">' + d.feed.slice(0, 8).map(function(f){
         return '<li><time datetime="' + esc(f.ts) + '">' + hm(f.ts) + '</time><span><button class="btn link" data-open="' + esc(f.roll) + '">' + esc(f.name) + '</button> ' + esc(f.text.en) + '</span></li>';
-      }).join('') + '</ul>' : '<p class="note">Nothing yet. When a student\'s phone syncs, it shows here within seconds.</p>') + '</section>';
+      }).join('') + '</ul>' : '<div class="empty-kolam">' + KOLAM + '<p class="note">Nothing yet. When a student\'s phone syncs, it shows here within seconds.</p></div>') + '</section>';
     h += '<section class="box"><h2>Paths chosen <span class="ta">தேர்ந்தெடுத்த பாதைகள்</span></h2><ul class="bars">' + m.path_mix.map(function(p){
         return '<li><span>' + esc(p.name.en) + '</span><span class="barline"><i style="width:' + Math.round(100 * p.count / max) + '%"></i></span><span>' + p.count + '</span></li>';
       }).join('') + '</ul><p class="note">' + m.not_started + ' have not chosen yet. Paths are never filtered by gender.</p></section>';
@@ -177,9 +187,9 @@
       list.map(function(s){
         var st = label(s.status), blk = s.blocker ? blockerLabel(s.blocker) : null;
         return '<tr data-roll="' + esc(s.roll) + '" tabindex="0"' + (s.live ? ' class="live' + (S.flash[s.roll] ? ' flash' : '') + '"' : '') + '>' +
-          '<td><b>' + esc(s.name) + '</b>' + (s.new ? '<span class="tag-new">(new)</span>' : '') + (s.live ? '<span class="tag-live">(live)</span>' : '') + '<span class="ta">' + esc(s.roll) + '</span></td>' +
+          '<td><b>' + esc(s.name) + '</b>' + (s.new ? '<span class="tag-new">(new)</span>' : '') + (s.live ? '<span class="tag-live"><i class="pd on"></i>live</span>' : '') + '<span class="ta">' + esc(s.roll) + '</span></td>' +
           '<td class="c-path">' + (s.path_name ? bi(s.path_name) : '<span class="muted">Not chosen</span>') + '</td>' +
-          '<td class="c-prog">' + (s.total ? '<div class="prog"><span class="barline"><i style="width:' + s.progress_pct + '%"></i></span><span class="small">Plan ' + s.done + '/' + s.total + '</span></div>' : '<span class="muted">' + (s.step === 'paths' ? 'Choosing a path' : 'Discover') + '</span>') + '</td>' +
+          '<td class="c-prog">' + (s.total ? '<div class="prog">' + pulli(s.weeks, s.done, s.total) + '<span class="small">Plan ' + s.done + '/' + s.total + '</span></div>' : '<span class="muted">' + (s.step === 'paths' ? 'Choosing a path' : 'Discover') + '</span>') + '</td>' +
           '<td class="st st-' + s.status + '">' + esc(s.status === 'inactive' ? 'No update for ' + s.days_since_active + ' days' : st.en) + '</td>' +
           '<td' + (blk && s.blocker !== 'no_path_yet' ? ' class="blk"' : '') + '>' + (blk ? esc(blk.en) : '–') + '</td>' +
           '<td class="time">' + ago(s.last_event_at) + '</td></tr>';
@@ -203,8 +213,8 @@
     h += '<section><h3>Path <span class="ta">பாதை</span></h3>' + (d.path_name ? '<p><b>' + bi(d.path_name, true) + '</b></p><p class="note">' + bi(d.route) + '</p>' : '<p class="muted">Not chosen yet.</p>') + '</section>';
     h += '<section><h3>Plan <span class="ta">திட்டம்</span></h3>';
     if (d.total) {
-      h += '<div class="prog"><span class="barline"><i style="width:' + d.progress_pct + '%"></i></span><span class="small">' + d.done + ' of ' + d.total + ' steps</span></div>';
-      if (d.weeks) h += '<ul class="weeks">' + d.weeks.map(function(w, i){ var p = w.split('/'), pct = +p[1] ? Math.round(100 * p[0] / p[1]) : 0; return '<li><span>Week ' + (i + 1) + '</span><span class="barline"><i style="width:' + pct + '%"></i></span><span class="small">' + esc(w) + '</span></li>'; }).join('') + '</ul>';
+      h += '<p class="small">' + d.done + ' of ' + d.total + ' steps done</p>';
+      if (d.weeks) h += '<ul class="weeks">' + d.weeks.map(function(w, i){ var p = w.split('/'); return '<li><span>Week ' + (i + 1) + '</span>' + pulli([w], +p[0], +p[1]) + '<span class="small">' + esc(w) + '</span></li>'; }).join('') + '</ul>';
     }
     h += '<div class="next"><span class="small">Next step</span><br><b>' + bi(d.next_step, true) + '</b></div></section>';
     if (d.help) {

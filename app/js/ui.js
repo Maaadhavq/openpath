@@ -40,12 +40,12 @@ var ICON = {
 function ic(name){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[name] + '</svg>'; }
 
 var PIN_SVG = {
-  sun:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="9" fill="var(--ochre)"/><path d="M24 5v6M24 37v6M5 24h6M37 24h6M10.6 10.6l4.2 4.2M33.2 33.2l4.2 4.2M10.6 37.4l4.2-4.2M33.2 14.8l4.2-4.2" stroke="var(--ochre)" stroke-width="3" stroke-linecap="round" fill="none"/></svg>',
-  star:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6l5.3 11.6 12.7 1.3-9.5 8.6 2.7 12.5L24 33.6 12.8 40l2.7-12.5L6 18.9l12.7-1.3z" fill="var(--green)"/></svg>',
-  leaf:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 38C10 20 22 9 40 8c0 18-11 30-30 30z" fill="var(--green)"/><path d="M12 36 32 16" stroke="var(--surface)" stroke-width="2.5" fill="none"/></svg>',
-  fish:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 24c6-9 18-12 28-4l8-6v20l-8-6C24 36 12 33 6 24z" fill="var(--ink)"/><circle cx="16" cy="22" r="2" fill="var(--surface)"/></svg>',
+  sun:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="9" fill="var(--mambazham)"/><path d="M24 5v6M24 37v6M5 24h6M37 24h6M10.6 10.6l4.2 4.2M33.2 33.2l4.2 4.2M10.6 37.4l4.2-4.2M33.2 14.8l4.2-4.2" stroke="var(--mambazham)" stroke-width="3" stroke-linecap="round" fill="none"/></svg>',
+  star:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6l5.3 11.6 12.7 1.3-9.5 8.6 2.7 12.5L24 33.6 12.8 40l2.7-12.5L6 18.9l12.7-1.3z" fill="var(--mayil)"/></svg>',
+  leaf:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 38C10 20 22 9 40 8c0 18-11 30-30 30z" fill="var(--ilai)"/><path d="M12 36 32 16" stroke="var(--maavu)" stroke-width="2.5" fill="none"/></svg>',
+  fish:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 24c6-9 18-12 28-4l8-6v20l-8-6C24 36 12 33 6 24z" fill="var(--mai)"/><circle cx="16" cy="22" r="2" fill="var(--maavu)"/></svg>',
   moon:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 6a18 18 0 1 0 12 30A15 15 0 0 1 30 6z" fill="var(--muted)"/></svg>',
-  flower:'<svg viewBox="0 0 48 48" aria-hidden="true"><g fill="var(--ochre)"><circle cx="24" cy="13" r="7"/><circle cx="35" cy="22" r="7"/><circle cx="31" cy="35" r="7"/><circle cx="17" cy="35" r="7"/><circle cx="13" cy="22" r="7"/></g><circle cx="24" cy="26" r="5" fill="var(--green)"/></svg>'
+  flower:'<svg viewBox="0 0 48 48" aria-hidden="true"><g fill="var(--mambazham)"><circle cx="24" cy="13" r="7"/><circle cx="35" cy="22" r="7"/><circle cx="31" cy="35" r="7"/><circle cx="17" cy="35" r="7"/><circle cx="13" cy="22" r="7"/></g><circle cx="24" cy="26" r="5" fill="var(--mayil)"/></svg>'
 };
 var PIN_NAME = { sun:L('சூரியன்','sun'), star:L('நட்சத்திரம்','star'), leaf:L('இலை','leaf'), fish:L('மீன்','fish'), moon:L('நிலா','moon'), flower:L('பூ','flower') };
 var PIN_CODE = { kavya:['sun','leaf','star'], anbu:['fish','moon','flower'] };
@@ -266,8 +266,10 @@ function scrSkills(){
     topSkills().map(function(k){ return '<div class="card"><span class="h3">' + bi(SKILL[k]) + '</span><p class="meta">' + bi(catL(L('இதிலிருந்து: ','From: '), joinL(from[k]))) + '</p></div>'; }).join('') +
     '<div class="row"><button class="btn" data-act="go" data-s="paths">' + bi(L('ஆம், இது நான்','Yes, that’s me')) + '</button><button class="btn quiet" data-act="redo">' + bi(L('மீண்டும் பதில் சொல்','Answer again')) + '</button></div>';
 }
+// A pulli kolam: eight dots and one unbroken line looping around four of them. Used only for empty states.
+var KOLAM = '<svg class="kolam" viewBox="0 0 60 60" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="12" r="2.2"/><circle cx="30" cy="12" r="2.2"/><circle cx="48" cy="12" r="2.2"/><circle cx="12" cy="30" r="2.2"/><circle cx="48" cy="30" r="2.2"/><circle cx="12" cy="48" r="2.2"/><circle cx="30" cy="48" r="2.2"/><circle cx="48" cy="48" r="2.2"/></g><path d="M30 30C22 22 22 3 30 3C38 3 38 22 30 30C38 22 57 22 57 30C57 38 38 38 30 30C38 38 38 57 30 57C22 57 22 38 30 30C22 38 3 38 3 30C3 22 22 22 30 30Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 function emptyState(msg, target){
-  return '<div class="card"><p class="why">' + bi(msg) + '</p><button class="btn" data-act="go" data-s="' + target + '">' + bi(L('அங்கே செல்','Go there')) + '</button></div>';
+  return '<div class="card"><div class="empty-kolam">' + KOLAM + '<p class="why">' + bi(msg) + '</p></div><button class="btn" data-act="go" data-s="' + target + '">' + bi(L('அங்கே செல்','Go there')) + '</button></div>';
 }
 function scrPaths(){
   if (qIndex() < QUESTIONS.length) return emptyState(L('முதலில் மூன்று கேள்விகளுக்குப் பதில் சொல்','Answer the three questions first'), 'discover');
@@ -294,6 +296,10 @@ function scrPlan(){
   if (!path) return emptyState(L('முதலில் ஒரு பாதையைத் தேர்ந்தெடு','Choose a path first'), 'paths');
   var all = [].concat.apply([], S.plan), done = all.filter(function(t){ return S.done[t.id]; }).length;
   var h = '<h2 class="h">' + bi(L('உன் 4 வாரத் திட்டம்','Your 4-week plan')) + '</h2><p class="note">' + bi(path.name) + '</p>';
+  // pulli: one dot per step, grouped by week; a done step is a filled dot
+  h += '<div class="pulli" role="img" aria-label="' + done + ' of ' + all.length + ' steps done">' + S.plan.map(function(week, w){
+    return '<span class="wk"><small>' + esc(S.lang === 'en' ? 'Week ' + (w + 1) : 'வாரம் ' + (w + 1)) + '</small>' + (week.length ? week.map(function(t){ return '<i class="pd' + (S.done[t.id] ? ' on' : '') + '"></i>'; }).join('') : '–') + '</span>';
+  }).join('') + '</div>';
   nextDecision(path, S.profile).forEach(function(d){ h += '<div class="banner ochre">' + ic('calendar') + '<div>' + bi(d) + '</div></div>'; });
   S.plan.forEach(function(week, w){
     h += '<div class="week"><h4>' + bi(L('வாரம் ' + (w + 1), 'Week ' + (w + 1))) + '</h4>' + (week.length ? week.map(function(t){

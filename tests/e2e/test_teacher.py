@@ -92,7 +92,7 @@ def test_overview_drawer_actions_after_kavya_syncs(page, context, server, shot):
     teacher.click("[data-tab=students]")
     teacher.wait_for_selector("tr[data-roll='10B-07']")
     row = teacher.inner_text("tr[data-roll='10B-07']")
-    assert "Lab technician" in row and "Plan 1/7" in row and "Needs help" in row and "Bank account" in row and "(live)" in row
+    assert "Lab technician" in row and "Plan 1/7" in row and "Needs help" in row and "Bank account" in row and "live" in row
     shot(teacher, "teacher-laptop-students")
     teacher.click("[data-filter=new]")
     assert "No students match" in teacher.inner_text("#studentList")

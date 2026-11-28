@@ -61,7 +61,7 @@ def test_installable_and_offline(page, context, server, shot):
     """The service worker installs; with the network off, a reload still works and the rules still run."""
     open_app(page, server)
     m = page.evaluate("fetch('/manifest.webmanifest').then(r => r.json())")
-    assert m["display"] == "standalone" and m["start_url"] == "/" and m["theme_color"] == "#1e6b52"
+    assert m["display"] == "standalone" and m["start_url"] == "/" and m["theme_color"] == "#0a4f5e"   # the header band
     assert {i["sizes"] for i in m["icons"]} == {"192x192", "512x512"} and any(i.get("purpose") == "maskable" for i in m["icons"])
     page.evaluate("navigator.serviceWorker.ready")
     page.wait_for_function("navigator.serviceWorker.controller !== null")

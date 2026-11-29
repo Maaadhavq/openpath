@@ -5,7 +5,7 @@
 // every 15 s, and after a failure at 2, 4 and 8 s (the radio often needs a few seconds after airplane mode goes off).
 const QUEUE = 'op.queue', LAST = 'op.lastQueued', AT = 'op.syncedAt', SEEN = 'op.resetSeen';
 const FIELDS = ['step', 'path', 'plan_done', 'blocker', 'weeks', 'next_task', 'name'];
-let onChange = function(){}, onRemoteReset = function(){}, checking = false, again = false;
+let onRemoteReset = function(){}, checking = false, again = false;
 let failed = false, sending = false, timer = null, retry = null, fails = 0;
 
 function load(k, d){ try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
@@ -17,10 +17,8 @@ function uuid(){
 }
 
 export function initSync(opts){
-  onChange = (opts && opts.onChange) || onChange;
   onRemoteReset = (opts && opts.onRemoteReset) || onRemoteReset;
   window.addEventListener('online', function(){ failed = false; fails = 0; flush(); checkReset(); });
-  window.addEventListener('offline', function(){ onChange(); });
   document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') { flush(); checkReset(); } });
   window.addEventListener('pageshow', function(){ flush(); checkReset(); });
   if (timer) clearInterval(timer);
@@ -55,18 +53,13 @@ export function enqueue(student, progress, name){
   if (p.name) ev.name = p.name;
   var q = load(QUEUE, []); q.push(ev); save(QUEUE, q);
   save(LAST, { student: student, step: p.step, path: p.path, plan_done: p.plan_done, blocker: p.blocker, weeks: p.weeks, next_task: p.next_task, name: p.name });
-  onChange();
   if (navigator.onLine !== false && !sending) setTimeout(flush, 0);   // send right away when online, so the teacher view stays live
   return true;
 }
 
-export function queueCount(){ return load(QUEUE, []).length; }
-export function syncedAt(){
-  var t = load(AT, null); if (!t) return null;
-  var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
-}
+function queueCount(){ return load(QUEUE, []).length; }
 export function netFailed(){ return failed; }
-export function clearQueue(){ save(QUEUE, null); save(LAST, null); save(AT, null); onChange(); }
+export function clearQueue(){ save(QUEUE, null); save(LAST, null); save(AT, null); }
 
 function retrySoon(){
   if (retry) return;
@@ -95,7 +88,7 @@ export function flush(){
     }, function(){ failed = true; fails++; })
     .then(function(){
       clearTimeout(stop);
-      sending = false; onChange();
+      sending = false;
       if (failed) { if (navigator.onLine !== false) retrySoon(); return; }
       if (queueCount() && navigator.onLine !== false) return flush();
     });

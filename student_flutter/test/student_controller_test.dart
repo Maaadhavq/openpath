@@ -1,0 +1,143 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+// The platform interface supplies the fake for SharedPreferencesAsync.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+import 'package:openpath_student/engine.dart';
+import 'package:openpath_student/student_controller.dart';
+
+void main() {
+  test(
+    'retries and acknowledges only the shareable student progress',
+    () async {
+      const storeKey = 'openpath.native.v1';
+      const studentId = 'private-id';
+      const phone = '9876504321';
+      const familyName = 'Private Family';
+      const pin = ['sun', 'leaf', 'star'];
+      final pinHash = sha256
+          .convert(utf8.encode('$studentId:${pin.join(',')}'))
+          .toString();
+      final photo = base64Encode(utf8.encode('private photo bytes'));
+      final source = jsonDecode(
+        File('../tests/fixtures/student_journeys.v1.json').readAsStringSync(),
+      ) as JsonMap;
+      final journey = (source['cases'] as List).cast<JsonMap>().singleWhere(
+        (caseData) => caseData['id'] == 'plan-with-document-blocker',
+      );
+      final input = journey['input'] as JsonMap;
+      final expected = journey['expected']['shared_progress'] as JsonMap;
+      final profile = input['profile'] as JsonMap;
+      final pathId = input['selected_path'] as String;
+      final engine = OpenPathEngine.fromJson(
+        File('assets/questions.json').readAsStringSync(),
+        File('assets/paths.json').readAsStringSync(),
+        File('assets/prompts.json').readAsStringSync(),
+      );
+
+      final original = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.withData({
+            storeKey: jsonEncode({
+              'family': phone,
+              'families': [
+                {'phone': phone, 'name': familyName},
+              ],
+              'students': [
+                {
+                  'id': studentId,
+                  'name': 'Synthetic Student',
+                  'roll': '10B-26',
+                  'family': phone,
+                  'role': l('மாணவர்', 'Student'),
+                  'pinHash': pinHash,
+                  'profile': profile,
+                  'photo': photo,
+                  'answers': input['answers'],
+                  'pathId': pathId,
+                  'plan': engine.makePlan(engine.pathById[pathId]!, profile),
+                  'done': input['completed_tasks'],
+                },
+              ],
+              'queue': [],
+            }),
+          });
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = original);
+
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final requests = <({String method, String path, JsonMap body})>[];
+      server.listen((request) async {
+        final body =
+            jsonDecode(await utf8.decoder.bind(request).join()) as JsonMap;
+        requests.add((
+          method: request.method,
+          path: request.uri.path,
+          body: body,
+        ));
+        if (requests.length == 1) {
+          request.response.statusCode = HttpStatus.serviceUnavailable;
+        } else {
+          final batch = body['events'] as List;
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(
+            jsonEncode({
+              'accepted': [],
+              'duplicates': [batch.single['event_id']],
+            }),
+          );
+        }
+        await request.response.close();
+      });
+
+      final apiUrl = 'http://127.0.0.1:${server.port}';
+      final preferences = SharedPreferencesAsync();
+      Future<JsonMap> stored() async =>
+          jsonDecode((await preferences.getString(storeKey))!) as JsonMap;
+
+      final controller = await StudentController.load(engine, apiUrl: apiUrl);
+      try {
+        expect(controller.unlockStudent(studentId, pin), isTrue);
+        expect(controller.family?.name, familyName);
+        expect(controller.student?.photoBytes, base64Decode(photo));
+        await controller.flushProgress();
+        expect(requests, hasLength(1));
+        final request = requests.single;
+        expect(request.method, 'POST');
+        expect(request.path, '/api/sync');
+        final event = (request.body['events'] as List).cast<JsonMap>().single;
+        expect(request.body.keys, ['events']);
+        expect(event, {
+          'event_id': matches(RegExp(r'^[0-9a-f]{40}$')),
+          'ts': isA<String>(),
+          'student': '10B-26',
+          'name': 'Synthetic Student',
+          ...expected,
+        });
+        expect(DateTime.parse(event['ts'] as String).isUtc, isTrue);
+        expect((await stored())['queue'], [event]);
+      } finally {
+        controller.dispose();
+      }
+
+      final restarted = await StudentController.load(engine, apiUrl: apiUrl);
+      addTearDown(restarted.dispose);
+      await restarted.flushProgress();
+      expect(requests, hasLength(2));
+      expect(requests.last.method, requests.first.method);
+      expect(requests.last.path, requests.first.path);
+      expect(requests.last.body, requests.first.body);
+      expect((await stored())['queue'], isEmpty);
+
+      await restarted.flushProgress();
+      expect(requests, hasLength(2));
+    },
+  );
+}

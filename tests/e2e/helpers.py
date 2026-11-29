@@ -10,10 +10,21 @@ SHOTS = ROOT / "test-results"
 FAKE_WAV = Path(__file__).resolve().parent / "kavya_home.wav"
 
 
-def open_app(page, base: str):
+def wait_for_sync(page, **options):
+    """Wait for an acknowledged sync and for every queued snapshot to drain."""
+    page.wait_for_function(
+        "localStorage.getItem('op.syncedAt') !== null && JSON.parse(localStorage.getItem('op.queue') || '[]').length === 0",
+        **options,
+    )
+
+
+def open_app(page, base: str, language: str | None = 'en'):
     page.goto(base + "/")
     page.wait_for_function("window.OPENPATH && window.OPENPATH_CHECKS")
     page.evaluate("window.OPENPATH.ready")
+    if language and page.locator("html").get_attribute("lang") != language:
+        page.locator("[data-act=lang]").click()
+        page.wait_for_function("(language) => document.documentElement.lang === language", arg=language)
 
 
 def open_demo_family(page):

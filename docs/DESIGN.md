@@ -5,7 +5,7 @@ How OpenPath looks, and why. Read this before changing any colour, font or icon.
 **The idea:** the look comes from Tamil Nadu's own visual world, not from an app template.
 - **Colour** comes from Kanchipuram silk, using the weavers' own names for the colours. A Kanchipuram sari pairs a body colour with a contrasting border, so each screen uses one body colour (peacock blue) and at most one contrast colour.
 - **Structure** comes from the pulli kolam: a grid of dots that a line loops around. In OpenPath, dots appear only where they carry information.
-- **Type** is by Indian designers, drawn for Tamil first.
+- **Type** pairs Geist for Latin text with Tamil families by Ek Type.
 
 **Why it matters:** interfaces made with AI tools tend to look alike because they keep the defaults (Inter, Tailwind's indigo, the same components), and models reproduce the average of what they were trained on. The usual cure is to name a specific palette, type and structure from the product's own world. The sources are at the end.
 
@@ -20,20 +20,21 @@ Every token is defined in the `:root` block of `app/app.css` and `teacher/teache
 | `--mayil-tint` | | `#d9ecef` | `#14373d` | The chosen card, the live row, hover |
 | `--arakku` | arakku, lac crimson | `#9b2335` | `#f28b82` | Needs help, blockers, failed checks |
 | `--arakku-tint` | | `#f7e3e5` | `#3c1d21` | The teacher's "How you can help" card |
-| `--mambazham` | mambazham, mango | `#f2a900` | `#f5be3c` | Fills only (the sun and flower in the picture PIN), never text on a light surface |
-| `--mambazham-ink` | | `#7f5300` | `#f5be3c` | Text: needs an answer, wildcard, no update, (new), simulated voice |
-| `--mambazham-tint` | | `#fbefd2` | `#3a2e12` | Date banners on the plan, the teacher's poll notice, the live row's flash when an update arrives |
+| `--mambazham` | mambazham, gold | `#EFCD8B` | `#EFCD8B` | Calendar date fills and picture PIN details |
+| `--on-mambazham` | | `#18212b` | `#18212b` | Text on gold fills |
+| `--mambazham-ink` | | `#7f5300` | `#EFCD8B` | Text for needs an answer, wildcard, no update, new, and simulated voice |
+| `--mambazham-tint` | | `#fbefd2` | `#3a2e12` | Teacher poll notice and the live row's flash when an update arrives |
 | `--ilai` | ilai pacchai, leaf green | `#2f6b2f` | `#7bc47b` | Eligible now, likely eligible, good fit, have it, on track, plan done, checks passed |
 | `--ilai-tint` | | `#e1efdf` | `#183019` | Reserved for a "done" surface |
 | `--mai` | mai, pen ink | `#18212b` | `#e6eeee` | Text: the blue-black of a school ink pen |
 | `--muted` | | `#4f5d63` | `#9fb3b7` | Secondary text, English lines under Tamil |
 | `--no` | | `#5d6a6f` | `#92a2a6` | Not for you (not eligible) |
-| `--sunnambu` | sunnambu, lime-wash | `#f3f5f4` | `#0d1517` | Page background |
-| `--maavu` | maavu, kolam rice flour | `#ffffff` | `#152125` | Surfaces: cards on the teacher page, sheets |
-| `--tint` | | `#e8eff0` | `#1c2c30` | Flat fills: cards, tiles, rows, the dot strip |
-| `--line` | | `#c3cfd1` | `#2c4045` | Borders on controls and table cells only |
-| `--band` | | `#0a4f5e` | `#123b43` | The phone's header band, like a sari's contrast border |
-| `--on-band`, `--band-muted`, `--band-alert`, `--band-btn` | | `#ffffff`, `#cfe6ea`, `#ffd27a`, `#0e5e6f` | `#e6eeee`, `#a9c9cf`, `#ffd27a`, `#1b4c56` | Text, the status line, offline or waiting, and buttons in the band |
+| `--sunnambu` | sunnambu, lime-wash | `#f3f5f4` | `#07090a` | Page background |
+| `--maavu` | maavu, kolam rice flour | `#ffffff` | `#0c1011` | Card and sheet surfaces |
+| `--tint` | | `#e8eff0` | `#151c1d` | Flat fills for cards, tiles, rows, and progress |
+| `--line` | | `#c3cfd1` | `#2b383b` | Borders on controls and table cells |
+| `--band` | | `#0a4f5e` | `#0b2024` | The phone's header |
+| `--on-band`, `--band-muted`, `--band-alert`, `--band-btn` | | `#ffffff`, `#cfe6ea`, `#ffd27a`, `#0e5e6f` | `#e6eeee`, `#a9c9cf`, `#ffd27a`, `#16343a` | Header text and controls |
 
 **Status words keep one colour each, everywhere** (the mapping is the prototype's; `STATUS` in `app/js/ui.js`):
 
@@ -54,15 +55,20 @@ Colour never carries meaning alone: every status is also a word.
 
 | Role | Font | Weights | Designer |
 |---|---|---|---|
-| Headings, both scripts | **Anek Tamil** | 700 | Ek Type; Tamil by Aadarsh Rajan |
-| Body and controls | **Mukta Malar** | 400, 600 | Ek Type; Tamil by Aadarsh Rajan, with Latin drawn to sit at the Tamil's weight |
-| JSON and codes only | the system monospace | 400 | |
+| Latin headings, body and controls | **Geist** | 100–900 variable | Vercel |
+| Tamil headings | **Anek Tamil** | 700 | Ek Type; Tamil by Aadarsh Rajan |
+| Tamil body and controls | **Mukta Malar** | 400, 600 | Ek Type; Tamil by Aadarsh Rajan |
+| JSON and codes | System monospace | 400 | |
 
-- **Files:** `app/fonts/`, woff2, one Tamil and one Latin subset per weight, 140 KB in all (budget 300 KB). Both families are under the SIL Open Font License 1.1 ([Anek](https://github.com/EkType/Anek), [Mukta](https://github.com/EkType/Mukta)).
-- **Loading:** `@font-face` with `font-display: swap` and Google Fonts' `unicode-range`, so a page fetches only the scripts it shows. `app/sw.js` precaches all six files, so the app looks the same in airplane mode. No font CDN, ever (CLAUDE.md §2.5).
+- **Files:** `app/fonts/` contains the Latin variable WOFF2 and the Tamil subsets. Geist is distributed under the SIL Open Font License 1.1 beside its [license](../app/fonts/Geist-OFL.txt). The file is the [Google Fonts Latin WOFF2](https://fonts.gstatic.com/s/geist/v5/gyByhwUxId8gMEwcGFU.woff2), from the [Geist project](https://github.com/vercel/geist-font). [Anek](https://github.com/EkType/Anek) and [Mukta](https://github.com/EkType/Mukta) also use OFL 1.1.
+- **Loading:** `app/theme.css` defines the shared families and script ranges. The service worker caches that stylesheet and the four font files for offline use.
 - **Fallbacks:** Noto Sans Tamil, Nirmala UI and Latha, then the system sans.
-- **Sizes:** body 15 px with line height 1.5; phone screen titles 22 px; the teacher home headline 30 to 46 px. English lines under Tamil are 0.84 em in `--muted`.
-- **Rules:** normal letter spacing, no italics, no all-caps labels.
+- **Sizes:** body 15 px with line height 1.5. Student screen titles are 24 px. English translations appear below Tamil at 0.88 em.
+- **Rules:** use normal tracking and keep labels in sentence case.
+
+## Motion
+
+`app/theme.css` defines 120 ms and 200 ms durations and expo, quint and circ ease-out curves. Use these for deliberate actions such as opening a dialog or showing confirmation. Preserve focus and geometry during data refreshes. Reduced-motion preferences turn both shared durations off.
 
 ## Dots (pulli)
 
@@ -89,7 +95,7 @@ These carry over from the prototype:
 - one primary action per screen; touch targets of at least 44 px
 - check every screen at 390×844 and 1280×800, light and dark
 
-The phone's header is a `--band` strip, and the browser's theme colour matches it (`theme_color` in the manifest, and the light and dark `theme-color` metas in `app/index.html`), so on Android the status bar and the header read as one border. The teacher page's theme colour is its white header (`--maavu`).
+The phone's header is a `--band` strip, and the browser's theme colour matches it (`theme_color` in the manifest and the light and dark `theme-color` metas in `app/index.html`). On Android the status bar and the header read as one border. The teacher page's theme colour follows `--maavu`. Both views follow the system appearance until a dark-mode switch is used. The choice stays in the browser. Student navigation uses five labeled, equal-width destinations above the device safe area. The profile destination shows the active student's name and their device-local photo or initial. The current destination uses a flat teal tint and a square-ended top marker. The Plan agenda uses month blocks for upcoming events and preserves their date precision.
 
 ## Don't
 
@@ -105,10 +111,9 @@ The phone's header is a `--band` strip, and the browser's theme colour matches i
 |---|---|
 | A token | Change it in both stylesheets (light and both dark blocks), then run `pytest tests/e2e/test_design.py` |
 | The icon | `python scripts/gen_icons.py` |
-| The teacher home page screenshots | `python scripts/teacher_shots.py` (after any teacher-page change) |
-| Anything the phone caches | Bump `CACHE` in `app/sw.js` (now `op-v10`) |
+| Anything the phone caches | Bump `CACHE` in `app/sw.js` (now `op-v19`) |
 
-**For the deck and video:** peacock `#0e5e6f`, band `#0a4f5e`, crimson `#9b2335`, mango `#f2a900` (fills) with `#7f5300` (text), leaf `#2f6b2f`, ink `#18212b`, lime-wash `#f3f5f4`, rice flour `#ffffff`. Headings in Anek Tamil Bold, body in Mukta Malar.
+**For the deck and video:** peacock `#0e5e6f`, band `#0a4f5e`, crimson `#9b2335`, gold `#EFCD8B`, leaf `#2f6b2f`, ink `#18212b`, lime-wash `#f3f5f4`, rice flour `#ffffff`. Use Geist for Latin text, Anek Tamil Bold for Tamil headings and Mukta Malar for Tamil body text.
 
 ## Sources
 

@@ -1,0 +1,38 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="512" height="512" fill="#1E1E1E"/>
+<g id="Frame 1" clip-path="url(#clip0_1_2)">
+<g id="45&#194;&#176; sunlight gradient &#194;&#183; fine paper grain" filter="url(#filter0_n_1_2)">
+<rect width="512" height="512" fill="url(#paint0_linear_1_2)"/>
+</g>
+<g id="Original compass mark">
+<path id="Vector" d="M362 87C378 77 391 83 396 96C400 104 398 114 394 124L332 288C325 308 315 322 296 334L148 423C131 433 119 430 115 416C112 408 114 399 119 386L181 222C189 200 197 184 220 170L362 87ZM330 164L241 215C231 221 226 226 222 238L180 347L269 296C279 290 284 283 288 272L330 164Z" fill-rule="evenodd" clip-rule="evenodd" fill="#162A2E"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_n_1_2" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feTurbulence type="fractalNoise" baseFrequency="1.25 1.25" stitchTiles="stitch" numOctaves="3" result="noise" seed="0" />
+<feColorMatrix in="noise" type="luminanceToAlpha" result="alphaNoise" />
+<feComponentTransfer in="alphaNoise" result="coloredNoise1">
+<feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "/>
+</feComponentTransfer>
+<feComposite operator="in" in2="shape" in="coloredNoise1" result="noise1Clipped" />
+<feFlood flood-color="rgba(22, 42, 46, 0.065)" result="color1Flood" />
+<feComposite operator="in" in2="noise1Clipped" in="color1Flood" result="color1" />
+<feMerge result="effect1_noise_1_2">
+<feMergeNode in="shape" />
+<feMergeNode in="color1" />
+</feMerge>
+</filter>
+<linearGradient id="paint0_linear_1_2" x1="0" y1="512" x2="512" y2="0" gradientUnits="userSpaceOnUse">
+<stop stop-color="#458C9A"/>
+<stop offset="0.28" stop-color="#C7EEF5"/>
+<stop offset="0.74" stop-color="#C7EEF5"/>
+<stop offset="1" stop-color="#EFCD8B"/>
+</linearGradient>
+<clipPath id="clip0_1_2">
+<rect width="512" height="512" fill="white"/>
+</clipPath>
+</defs>
+</svg>

@@ -12,7 +12,7 @@ SIZES = {"phone": {"width": 390, "height": 844}, "laptop": {"width": 1280, "heig
 def test_screens(browser, server, shot, size):
     ctx = browser.new_context(viewport=SIZES[size], device_scale_factor=1)
     page = ctx.new_page()
-    open_app(page, server)
+    open_app(page, server, language=None)
     shot(page, f"{size}-1-lock")
     unlock_kavya(page)
     shot(page, f"{size}-2-discover")

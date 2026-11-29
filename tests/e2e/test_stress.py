@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from helpers import PASSCODE, TEACHER, kavya_to_plan, open_app, open_demo_family, open_teacher, unlock_kavya
+from helpers import PASSCODE, TEACHER, kavya_to_plan, open_app, open_demo_family, open_teacher, unlock_kavya, wait_for_sync
 
 
 def reset(server):
@@ -29,7 +29,7 @@ def test_flapping_network_ends_consistent(page, context, server):
         box.uncheck() if box.is_checked() else box.check()
         page.wait_for_timeout(250)
     context.set_offline(False)
-    page.wait_for_function("document.getElementById('phStatus').innerText.includes('Synced')", timeout=20000)
+    wait_for_sync(page, timeout=20000)
     on_phone = page.inner_text("#planDone").split()[0]
     assert kavya_row(server)["plan_done"] == on_phone
     assert page.evaluate("JSON.parse(localStorage.getItem('op.queue') || '[]').length") == 0
@@ -40,7 +40,7 @@ def test_long_offline_queue_drains_in_batches(page, context, server):
     reset(server)
     open_app(page, server)
     kavya_to_plan(page)
-    page.wait_for_function("document.getElementById('phStatus').innerText.includes('Synced')")
+    wait_for_sync(page)
     context.set_offline(True)
     sizes = []
     page.on("request", lambda r: sizes.append(len(__import__("json").loads(r.post_data)["events"])) if r.url.endswith("/api/sync") else None)

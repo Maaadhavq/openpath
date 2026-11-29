@@ -1,9 +1,8 @@
-"""Takes the real screenshots used on the teacher home page (teacher/img/*.webp), from a local server with sample data.
+"""Captures the teacher overview from a local server with sample data.
 
     python scripts/teacher_shots.py
 
-Kavya's phone chooses Lab technician and ticks one step, so the workspace shows live activity. Re-run after changing
-the teacher workspace, so the home page always shows the product as it is.
+Kavya's phone chooses Lab technician and ticks one step, so the workspace shows live activity.
 """
 from __future__ import annotations
 
@@ -23,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "teacher" / "img"
 CODE = "246810"
 sys.path.insert(0, str(ROOT / "tests" / "e2e"))
-from helpers import kavya_to_plan  # noqa: E402
+from helpers import kavya_to_plan, wait_for_sync  # noqa: E402
 
 
 def save(png: bytes, name: str, width: int = 1280) -> None:
@@ -58,31 +57,15 @@ def main() -> None:
             pg.wait_for_function("window.OPENPATH && window.OPENPATH_CHECKS")
             kavya_to_plan(pg)
             pg.check("input[data-act=task][data-id=t1]")
-            pg.wait_for_function("document.getElementById('phStatus').innerText.includes('Synced')")
+            wait_for_sync(pg)
 
             laptop = b.new_context(viewport={"width": 1280, "height": 800}, device_scale_factor=1.5, color_scheme="light")
             t = laptop.new_page()
             t.add_init_script(f"localStorage.setItem('op.teacher.code', '{CODE}')")
             t.goto(base + "/teacher/")
             t.wait_for_function("document.getElementById('feed') && document.getElementById('feed').innerText.includes('chose Lab technician')")
+            t.evaluate("document.fonts.ready")
             save(t.screenshot(), "overview", 1600)
-            # A closer crop for the "Live from the phones" feature: the figures, this week's blockers and the live feed.
-            save(t.screenshot(clip={"x": 50, "y": 130, "width": 1180, "height": 330}), "overview-live", 1600)
-            t.click("[data-tab=students]")
-            t.wait_for_selector("tr[data-roll='10B-07']")
-            t.click("tr[data-roll='10B-07']")
-            t.wait_for_selector("#drawer h2")
-            t.wait_for_timeout(300)
-            save(t.screenshot(), "student", 1600)
-            t.click("#closeDrawer")
-            t.click("[data-tab=actions]")
-            t.wait_for_selector("#act-bank_account_aadhaar")
-            save(t.screenshot(), "actions", 1600)
-            t.click("[data-tab=ask]")
-            t.click("#suggest button:has-text('Who needs help this week?')")
-            t.wait_for_selector(".a .text")
-            t.wait_for_timeout(300)
-            save(t.screenshot(), "ask", 1600)
             b.close()
     finally:
         proc.terminate()

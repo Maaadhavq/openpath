@@ -10,6 +10,8 @@ import itertools
 import json
 import random
 
+import pytest
+
 from helpers import ROOT, open_app
 
 EXPOSE = ("window.__PROTO = {QUESTIONS:QUESTIONS, PATHS:PATHS, recommend:recommend, evaluateAll:evaluateAll, makePlan:makePlan, "
@@ -93,3 +95,31 @@ def test_port_matches_prototype(page, browser, server):
     assert got["sync"] == want["sync"]
     # Kavya's demo answers, checked by hand on 28 Nov 2026.
     assert want["rec"][list(map(tuple, (c.values() for c in data["combos"]))).index(("accounts", "science", "help"))] == "nursing,labtech,accounts,*agri"
+
+
+JOURNEYS = json.loads((ROOT / "tests" / "fixtures" / "student_journeys.v1.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", JOURNEYS["cases"], ids=lambda case: case["id"])
+def test_student_journey_contract(page, server, case):
+    assert JOURNEYS["version"] == 1
+    open_app(page, server)
+    got = page.evaluate(
+        """({ answers, profile, selected_path, completed_tasks }) => {
+            const api = window.OPENPATH;
+            const path = api.PATHS.find(p => p.id === selected_path) ?? null;
+            const recommendations = api.recommend(answers, profile);
+            const evaluations = api.evaluateAll(profile, path);
+            const plan = path ? api.makePlan(path, profile, evaluations) : null;
+            const done = Object.fromEntries(completed_tasks.map(id => [id, true]));
+            return {
+                path_ids: recommendations.picks.map(pick => pick.path.id),
+                wildcard_path_id: recommendations.wild?.path.id ?? null,
+                scheme_statuses: Object.fromEntries(evaluations.map(e => [e.s.id, e.status])),
+                week_sizes: plan?.map(week => week.length) ?? null,
+                shared_progress: api.progressOf(answers, selected_path, plan, done, profile)
+            };
+        }""",
+        case["input"],
+    )
+    assert got == case["expected"]

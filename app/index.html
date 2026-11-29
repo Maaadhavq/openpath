@@ -5,11 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>OpenPath</title>
 <meta name="description" content="A voice-first career and scheme guide for students in Tamil Nadu. Works offline.">
+<meta id="themeOverride" name="theme-color" media="not all" content="">
 <meta name="theme-color" content="#0a4f5e" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#123b43" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0b2024" media="(prefers-color-scheme: dark)">
+<script src="/js/appearance.js"></script>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icons/icon-192.png" type="image/png">
+<link rel="icon" href="/icons/openpath.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/app.css">
 <script>
 /* Network counter: installed before any other script, so the Checks tab can prove the student flow makes no network calls. */
@@ -26,22 +29,21 @@ window.NET = { calls: 0 };
   <header class="topbar">
     <div>
       <h1>OpenPath</h1>
-      <p>Team 5fire, VIT Chennai. The scheme rules, paths, plan and checks run on the phone, offline. Voice and sync use our server. Student data is sample data.</p>
     </div>
     <div class="actions">
-      <button class="btn quiet" data-act="reset">Reset demo</button>
+      <button class="btn quiet" id="desktopReset" data-act="reset">டெமோவை மீட்டமை</button>
     </div>
   </header>
   <div class="stage">
-    <section aria-label="Student app">
+    <section id="studentApp" aria-label="மாணவர் செயலி">
       <div class="phone" id="phone">
         <div class="ph-top" id="phTop"></div>
-        <div class="ph-body" id="phBody"><p class="note">Loading…</p></div>
-        <nav class="ph-nav" id="phNav" aria-label="App sections" hidden></nav>
+        <div class="ph-body" id="phBody"><p class="note">ஏற்றப்படுகிறது…</p></div>
+        <nav class="ph-nav" id="phNav" aria-label="செயலியின் பகுதிகள்" hidden></nav>
         <div id="sheet"></div>
       </div>
     </section>
-    <section class="panel" aria-label="How it decides and checks">
+    <section class="panel" id="desktopPanel" aria-label="விதிகளும் சோதனைகளும்">
       <div class="tabs" role="tablist" id="tabs"></div>
       <div class="pbody" id="pbody"></div>
     </section>

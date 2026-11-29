@@ -5,7 +5,7 @@ import json
 
 import httpx
 
-from helpers import PASSCODE, TEACHER, kavya_to_plan, open_app, open_demo_family, open_teacher
+from helpers import PASSCODE, TEACHER, kavya_to_plan, open_app, open_demo_family, open_teacher, wait_for_sync
 
 ALLOWED = {"event_id", "student", "ts", "step", "path", "plan_done", "blocker"}
 OPTIONAL = {"weeks", "next_task", "name"}      # weekly progress, the kind of next step, a new student's first name
@@ -26,32 +26,30 @@ def test_offline_queue_then_sync_to_teacher(page, context, server, shot):
 
     open_app(page, server)
     kavya_to_plan(page)
-    page.wait_for_function("document.getElementById('phStatus').innerText.includes('Synced')")
+    wait_for_sync(page)
     assert kavya_row(server)["path"] == "labtech"
 
     context.set_offline(True)
-    page.wait_for_function("document.getElementById('phStatus').innerText.includes('Offline')")
+    page.wait_for_function("!navigator.onLine")
     page.click("[data-act=go][data-s=support]")
     assert page.get_attribute("article[data-scheme=pudhumai]", "data-status") == "later"
     page.click("[data-act=go][data-s=plan]")
     page.check("input[data-act=task][data-id=t1]")
-    page.wait_for_function("document.getElementById('phStatus').innerText.includes('1 update waiting')")
-    shot(page, "laptop-offline-waiting")
+    pending = page.evaluate("JSON.parse(localStorage.getItem('op.queue') || '[]')")
+    assert len(pending) == 1 and pending[0]["plan_done"] == "1/7"
     assert kavya_row(server)["plan_done"] == "0/7"        # nothing reached the server while offline
 
     context.set_offline(False)
-    page.wait_for_function("document.getElementById('phStatus').innerText.includes('Synced')")
+    wait_for_sync(page)
     row = kavya_row(server)
     assert row["path"] == "labtech" and row["plan_done"] == "1/7" and row["blocker"] == "bank_account_aadhaar"
     # the teacher page picks it up on its next poll
     teacher.wait_for_function("document.querySelector(\"tr[data-roll='10B-07']\").innerText.includes('1/7')", timeout=8000)
     t = teacher.inner_text("tr[data-roll='10B-07']")
     assert "Lab technician" in t and "Bank account" in t and "live" in t
-    teacher.click("[data-tab=overview]")
-    sent = json.loads(teacher.inner_text("#lastEvent"))
+    sent = httpx.get(server + "/api/class", headers=TEACHER).json()["last_event"]
     assert ALLOWED <= set(sent) <= ALLOWED | {"weeks", "next_task"} and sent["plan_done"] == "1/7"
     assert sent["weeks"] == ["1/2", "0/3", "0/1", "0/1"] and sent["next_task"] == "stories"     # ticked the lesson; stories next
-    teacher.click("[data-tab=students]")
     teacher.set_viewport_size({"width": 1280, "height": 800})
     shot(teacher, "laptop-teacher")
     # every sync request carried only the allowed keys: no profile, no answers
@@ -78,7 +76,7 @@ def test_new_student_filled_in_offline_reaches_the_teacher(page, context, browse
 
     open_app(page, server)
     context.set_offline(True)
-    page.wait_for_function("document.getElementById('phStatus').innerText.includes('Offline')")
+    page.wait_for_function("!navigator.onLine")
     open_demo_family(page)
     page.click("[data-act=who][data-id=new]")
     page.fill("#regRoll", "7")
@@ -99,7 +97,7 @@ def test_new_student_filled_in_offline_reaches_the_teacher(page, context, browse
     for pin in ("moon", "sun", "fish"):
         page.click(f"[data-act=pin][data-id={pin}]")
     page.wait_for_selector("[data-act=ans]")
-    assert "Meena" in page.inner_text("#phBody")
+    assert page.get_by_role("button", name="Meena, profile").is_visible()
     page.click("[data-act=ans][data-q=home][data-o=repair]")
     page.click("[data-act=ans][data-q=school][data-o=computer]")
     page.click("[data-act=ans][data-q=style][data-o=hands]")
@@ -110,12 +108,12 @@ def test_new_student_filled_in_offline_reaches_the_teacher(page, context, browse
     page.wait_for_selector("#planDone")
     total = page.inner_text("#planDone").split("/")[1].split()[0]
     page.check("input[data-act=task][data-id=t1]")
-    page.wait_for_function("document.getElementById('phStatus').innerText.includes('updates waiting')")
+    page.wait_for_function("JSON.parse(localStorage.getItem('op.queue') || '[]').length > 1")
     shot(page, "laptop-new-student-offline")
     assert all(s["roll"] != "10B-26" for s in httpx.get(server + "/api/class", headers=TEACHER).json()["students"])   # nothing sent yet
 
     context.set_offline(False)
-    page.wait_for_function("document.getElementById('phStatus').innerText.includes('Synced')", timeout=15000)
+    wait_for_sync(page, timeout=15000)
     row = next(s for s in httpx.get(server + "/api/class", headers=TEACHER).json()["students"] if s["roll"] == "10B-26")
     assert row["name"] == "Meena" and row["new"] is True and row["live"] is True
     assert row["path"] == pid and row["plan_done"] == f"1/{total}"
@@ -153,7 +151,7 @@ def test_reset_on_the_phone_also_resets_the_teacher_page(page, server):
     page.add_init_script(f"localStorage.setItem('op.passcode', '{PASSCODE}')")
     open_app(page, server)
     kavya_to_plan(page)
-    page.wait_for_function("document.getElementById('phStatus').innerText.includes('Synced')")
+    wait_for_sync(page)
     assert kavya_row(server)["path"] == "labtech"
     page.click("[data-act=settings]")
     page.click(".sheet [data-act=reset]")
@@ -177,7 +175,7 @@ def test_reset_on_the_teacher_page_clears_the_phone(page, server):
     httpx.post(server + "/api/reset", headers=TEACHER)
     open_app(page, server)
     kavya_to_plan(page)
-    page.wait_for_function("document.getElementById('phStatus').innerText.includes('Synced')")
+    wait_for_sync(page)
     page.wait_for_function("localStorage.getItem('op.resetSeen') !== null")     # the phone has read the server's reset time
     assert httpx.post(server + "/api/reset", headers=TEACHER).status_code == 200
     page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'))")   # as when the app is opened again

@@ -1,0 +1,48 @@
+name: openpath_student
+description: OpenPath's offline-first native student app.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  crypto: ^3.0.6
+  http: ^1.4.0
+  image_picker: ^1.2.1
+  material_ui: ^1.11.1
+  record: ^6.1.2
+  shared_preferences: ^2.5.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  shared_preferences_platform_interface: ^2.4.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/questions.json
+    - assets/paths.json
+    - assets/prompts.json
+    - assets/brand/openpath.png
+    - assets/fonts/Geist-OFL.txt
+    - assets/fonts/AnekTamil-OFL.txt
+    - assets/fonts/MuktaMalar-OFL.txt
+  fonts:
+    - family: Geist
+      fonts:
+        - asset: assets/fonts/Geist.ttf
+    - family: AnekTamil
+      fonts:
+        - asset: assets/fonts/AnekTamil.ttf
+          weight: 700
+    - family: MuktaMalar
+      fonts:
+        - asset: assets/fonts/MuktaMalar-Regular.ttf
+        - asset: assets/fonts/MuktaMalar-SemiBold.ttf
+          weight: 600

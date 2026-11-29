@@ -1,16 +1,15 @@
 // OpenPath service worker: keeps the whole student app on the phone so it works in airplane mode.
 // Bump the number on every deploy, otherwise phones keep the old version.
-const CACHE = 'op-v10';
+const CACHE = 'op-v19';
 
 const CORE = [
-  '/', '/index.html', '/app.css', '/manifest.webmanifest',
-  '/js/engine.js', '/js/strings.js', '/js/ui.js', '/js/voice.js', '/js/sync.js', '/js/audio.js', '/js/checks.js',
+  '/', '/index.html', '/app.css', '/theme.css', '/manifest.webmanifest',
+  '/js/appearance.js', '/js/engine.js', '/js/strings.js', '/js/ui.js', '/js/voice.js', '/js/sync.js', '/js/audio.js', '/js/checks.js',
   '/data/questions.json', '/data/paths.json', '/data/prompts.json',
-  '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png',
-  // Self-hosted fonts (no font CDN: the app must look the same in airplane mode). Tamil and Latin subsets.
-  '/fonts/MuktaMalar-400-tamil.woff2', '/fonts/MuktaMalar-400-latin.woff2',
-  '/fonts/MuktaMalar-600-tamil.woff2', '/fonts/MuktaMalar-600-latin.woff2',
-  '/fonts/AnekTamil-700-tamil.woff2', '/fonts/AnekTamil-700-latin.woff2'
+  '/icons/openpath.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png',
+  // Self-hosted variable Latin and Tamil fonts.
+  '/fonts/Geist-latin.woff2', '/fonts/AnekTamil-700-tamil.woff2',
+  '/fonts/MuktaMalar-400-tamil.woff2', '/fonts/MuktaMalar-600-tamil.woff2'
 ];
 // These may not exist yet (no measurements, or no clips made); a missing one must not break the install.
 const OPTIONAL = ['/data/eval_results.json', '/audio/index.json'];

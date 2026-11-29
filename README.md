@@ -14,6 +14,8 @@ A voice-first career and scheme guide for rural Tamil Nadu students in Classes 9
 
 `CLAUDE.md` is the full build brief. `reference/openpath_prototype.html` is the Round 2 prototype the app was ported from.
 
+[Wireframes](docs/wireframes/README.md) cover the student and teacher flows. The [native Flutter student app](student_flutter/README.md) uses the same offline rules and demo API. [Flutter and server account groundwork](docs/FLUTTER_FOUNDATION.md) describes the pilot identity model and reusable student journey fixtures.
+
 ## Run locally
 
 ```

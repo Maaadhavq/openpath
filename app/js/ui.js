@@ -1,11 +1,11 @@
 // Screens, sheets and render for the student app. Ported from the Round 2 prototype; the rules live in engine.js.
 import { CHECKED, L, SKILL, QUESTIONS, PATHS, PATH, loadData, skillsFrom, recommend, SCHEMES, SCHEME, evaluate, evaluateAll,
-  DOCS, relevantMissing, makePlan, nextDecision, blankProfile, KAVYA, clone, progressOf, CLASSMATES } from './engine.js';
-import { esc, bi, joinL, catL, STR } from './strings.js';
+  DOCS, relevantMissing, makePlan, upcomingDates, nextDecision, blankProfile, KAVYA, clone, progressOf, CLASSMATES } from './engine.js';
+import { esc, joinL, catL, STR } from './strings.js';
 import { runChecks, lastChecks, measureAppSize } from './checks.js';
 import { initAudio, playClips, stopClips } from './audio.js';
 import { startRecording, stopRecording, cancelRecording, isRecording, sendTalk } from './voice.js';
-import { initSync, enqueue, queueCount, syncedAt, clearQueue, netFailed, noteReset } from './sync.js';
+import { initSync, enqueue, clearQueue, netFailed, noteReset } from './sync.js';
 
 const KAVYA_ROLL = '10B-07';      // Kavya's roll number in class 10-B
 let APP_VERSION = null;           // the service-worker cache name, e.g. op-v3
@@ -54,8 +54,16 @@ var PIN_CODE = { kavya:['sun','leaf','star'], anbu:['fish','moon','flower'] };
 var S;
 function store(k, v){ try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 function recall(k){ try { var v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch (e) { return null; } }
+function localized(x){ return typeof x === 'string' ? x : x[S.lang]; }
+function text(x){ return esc(localized(x)); }
+function currentLanguage(){
+  var saved = recall('op.lang');
+  if (saved === 'en') return 'en';
+  if (saved && saved !== 'ta') store('op.lang', 'ta');
+  return 'ta';
+}
 function freshState(){
-  return { lang:recall('op.lang') || 'bi', screen:'lock', family:recall('op.family'), fam:null, who:null, user:null, greet:null, pin:[], pinMsg:null, reg:null, answers:{}, profile:blankProfile(), detailsDone:false,
+  return { lang:currentLanguage(), screen:'lock', family:recall('op.family'), fam:null, who:null, user:null, greet:null, pin:[], pinMsg:null, reg:null, answers:{}, profile:blankProfile(), detailsDone:false,
     path:null, plan:null, done:{}, story:null, sheet:null, panel:'rules', prevScreen:null };
 }
 S = freshState();
@@ -78,7 +86,7 @@ function pinOf(who){ if (PIN_CODE[who]) return PIN_CODE[who]; var x = joinedStud
 // Each student's progress stays on this phone under op.state.<roll>, behind her picture PIN.
 function saveStudent(){
   var roll = rollOf(S.who);
-  if (!roll || !S.user) return;
+  if (!roll || !S.user || S.screen === 'profile' || (S.screen === 'checks' && S.prevScreen === 'profile')) return;
   store('op.state.' + roll, { answers:S.answers, profile:S.profile, path:S.path, plan:S.plan, done:S.done, detailsDone:S.detailsDone, screen:S.screen === 'checks' ? S.prevScreen : S.screen });
 }
 function restoreStudent(roll){
@@ -87,6 +95,95 @@ function restoreStudent(roll){
   S.answers = saved.answers || {}; S.profile = saved.profile || blankProfile(); S.path = saved.path && PATH[saved.path] ? saved.path : null;
   S.plan = S.path ? saved.plan : null; S.done = saved.done || {}; S.detailsDone = !!saved.detailsDone;
   return saved.screen && saved.screen !== 'lock' ? saved.screen : 'discover';
+}
+
+/* Profile photos are device-only and keyed by a local ID, independent of the sync roll. */
+const DEMO_PHOTO_ID = '648fe7b5-9028-46d2-b461-34a140da2db2';
+const PHOTO_PREFIX = 'op.photo.';
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const PHOTO_LIMIT = 10 * 1024 * 1024;
+const PHOTO_ERROR = L('படத்தைத் திறக்க முடியவில்லை. 10 MB-க்குள் உள்ள JPEG, PNG அல்லது WebP படத்தைத் தேர்ந்தெடு.', 'Could not open that photo. Choose a JPEG, PNG or WebP image under 10 MB.');
+const PHOTO_STORAGE_ERROR = L('இந்த போனில் படத்தைச் சேமிக்க முடியவில்லை.', 'Could not save the photo on this device.');
+function profileName(){
+  return S.greet || L('ரோல் ' + rollOf(S.who).slice(4), S.user);
+}
+function profileAvatar(){
+  var photo = S.photoSession.photo;
+  var name = localized(profileName());
+  var first = Intl.Segmenter ? new Intl.Segmenter(S.lang).segment(name).containing(0).segment : Array.from(name)[0];
+  var initials = S.greet ? first.toLocaleUpperCase(S.lang) : rollOf(S.who).slice(4);
+  return '<span class="avatar profile-avatar" aria-hidden="true">' +
+    (photo ? '<img src="' + esc(photo) + '" alt="">' : esc(initials)) + '</span>';
+}
+function scrProfile(){
+  return '<section class="student-profile stack">' + profileAvatar() + '<h2 class="h">' + text(profileName()) + '</h2>' +
+    '<div class="profile-class"><strong>' + text(L('வகுப்பு 10 · பிரிவு B', 'Class 10 · Section B')) + '</strong>' +
+    '<p class="note">' + text(L('வகுப்புக் குறியீடு', 'Class code')) + ' 10-B · ' +
+    text(L('வரிசை எண்', 'Roll number')) + ' ' + esc(rollOf(S.who)) + '</p></div>' +
+    '<p class="note">' + text(L('இந்தப் படம் இந்த போனில் மட்டுமே இருக்கும்.', 'Your photo stays on this device.')) + '</p>' +
+    '<div class="row"><button type="button" class="btn" data-act="pick-photo">' +
+    text(S.photoSession.photo ? L('படத்தை மாற்று', 'Change photo') : L('படத்தைத் தேர்ந்தெடு', 'Choose photo')) + '</button>' +
+    '<input type="file" id="profilePhoto" accept="' + PHOTO_TYPES.join(',') + '" hidden>' +
+    (S.photoSession.photo ? '<button type="button" class="btn ghost" data-act="remove-photo">' + text(L('படத்தை நீக்கு', 'Remove photo')) + '</button>' : '') +
+    '</div><p id="profilePhotoStatus" class="note" role="status"></p></section>';
+}
+function updateProfilePhotoView(message, focusAction){
+  if (focusAction) {
+    var profileTab = document.querySelector('#phNav .profile-nav');
+    profileTab.querySelector('.profile-avatar').outerHTML = profileAvatar();
+  }
+  if (S.screen !== 'profile') return;
+  var body = document.getElementById('phBody');
+  if (focusAction) {
+    body.innerHTML = scrProfile();
+    body.querySelector('[data-act="' + focusAction + '"]').focus();
+  }
+  document.getElementById('profilePhotoStatus').textContent = message ? localized(message) : '';
+}
+function setProfilePhoto(session, photo){
+  try {
+    if (!session.id && photo) {
+      var records = joined();
+      var student = records.find(function(rec){ return rec.roll === S.who && (rec.family || DEMO_FAMILY) === S.family; });
+      if (!student) throw new Error('missing local profile');
+      student.photoId = student.photoId || crypto.randomUUID();
+      localStorage.setItem('op.students', JSON.stringify(records));
+      session.id = student.photoId;
+    }
+    var key = PHOTO_PREFIX + session.id;
+    if (photo) localStorage.setItem(key, JSON.stringify(photo));
+    else localStorage.removeItem(key);
+    session.photo = photo;
+    return true;
+  } catch (e) {
+    updateProfilePhotoView(PHOTO_STORAGE_ERROR);
+    return false;
+  }
+}
+async function chooseProfilePhoto(file){
+  var session = S.photoSession;
+  var request = ++session.request;
+  if (!PHOTO_TYPES.includes(file.type) || !file.size || file.size > PHOTO_LIMIT) {
+    updateProfilePhotoView(PHOTO_ERROR);
+    return;
+  }
+  try {
+    var bitmap = await createImageBitmap(file);
+    try {
+      if (S.photoSession !== session || session.request !== request) return;
+      var canvas = document.createElement('canvas');
+      var size = Math.min(bitmap.width, bitmap.height);
+      canvas.width = canvas.height = Math.min(size, 192);
+      canvas.getContext('2d', { alpha:false }).drawImage(bitmap, (bitmap.width - size) / 2, (bitmap.height - size) / 2, size, size, 0, 0, canvas.width, canvas.height);
+      var photo = canvas.toDataURL('image/jpeg', 0.82);
+      if (!photo.startsWith('data:image/jpeg;base64,') || photo.length > 100000) throw new Error('invalid photo');
+      if (setProfilePhoto(session, photo)) updateProfilePhotoView(L('படம் சேமிக்கப்பட்டது.', 'Photo saved.'), 'pick-photo');
+    } finally {
+      bitmap.close();
+    }
+  } catch (e) {
+    if (S.photoSession === session && session.request === request) updateProfilePhotoView(PHOTO_ERROR);
+  }
 }
 
 /* voice state for the current question; never stored */
@@ -101,7 +198,7 @@ function narrow(){ try { return window.matchMedia('(max-width:920px), (display-m
 
 /* ---------------- actions ---------------- */
 function answer(qid, oid){
-  S.answers[qid] = oid; resetVoice(); render();
+  S.answers[qid] = oid; resetVoice(); render(); scrollTop();
   var qi = qIndex();
   if (qi < QUESTIONS.length) playClips(['q_' + QUESTIONS[qi].id]); else stopClips();
 }
@@ -129,136 +226,127 @@ function reroute(){
 var toastTimer = null;
 function toast(msg){
   var t = document.getElementById('toast');
-  t.textContent = typeof msg === 'string' ? msg : S.lang === 'en' ? msg.en : S.lang === 'ta' ? msg.ta : msg.ta + ' / ' + msg.en;
+  t.textContent = localized(msg);
   t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.hidden = true; }, 3800);
 }
 
 /* ---------------- phone screens ---------------- */
-function statusLine(){
-  var on = isOnline(), n = queueCount(), at = syncedAt(), parts = [];
-  parts.push('<span class="inline' + (on ? '' : ' off') + '" id="netState">' + bi(on ? STR.online : STR.offline) + '</span>');
-  if (n) parts.push('<span class="inline wait" id="syncState">' + bi(STR.waiting(n)) + '</span>');
-  else if (at) parts.push('<span class="inline" id="syncState">' + bi(STR.synced(at)) + '</span>');
-  return parts.join('');
-}
 function phTop(){
-  return '<div class="ph-row"><div class="brand">OpenPath' + (S.user ? '<small>' + esc(S.user) + '</small>' : '') + '</div>' +
+  return '<div class="ph-row"><div class="brand">' +
+    '<img class="brand-mark" src="/icons/openpath.svg" width="28" height="28" alt="">' +
+    'OpenPath</div>' +
     '<div class="ph-tools">' +
-    '<button class="iconbtn" data-act="lang" aria-label="Switch language">' + (S.lang === 'en' ? 'தமிழ்' : 'EN') + '</button>' +
-    '<button class="iconbtn" data-act="settings" aria-label="Settings">' + ic('gear') + '</button>' +
-    (S.user ? '<button class="iconbtn" data-act="lock" aria-label="Lock and switch user">' + ic('lock') + '</button>' : '') + '</div></div>' +
-    '<div class="ph-status" id="phStatus">' + statusLine() + '</div>';
+    '<button class="iconbtn" data-act="lang" aria-label="' + text(L('ஆங்கிலத்துக்கு மாறு','Switch to Tamil')) + '">' + (S.lang === 'en' ? '<span lang="ta">தமிழ்</span>' : '<span lang="en">English</span>') + '</button>' +
+    '<button class="iconbtn" data-act="settings" aria-label="' + text(STR.settings) + '">' + ic('gear') + '</button>' +
+    (S.user ? '<button class="iconbtn" data-act="lock" aria-label="' + text(L('பூட்டி பயனரை மாற்று','Lock and switch user')) + '">' + ic('lock') + '</button>' : '') + '</div></div>';
 }
 function scrWelcome(){
   var F = S.fam || { step:'enter', phone:'', name:'', msg:null };
   if (F.step === 'new') {
-    return '<div class="stack"><h2 class="h">' + bi(L('புதிய குடும்பம்','New family')) + '</h2>' +
-      '<p class="note">' + bi(L('குடும்ப போன் எண் இந்த போனில் உங்கள் குடும்பத்தைக் குறிக்கும். அது எங்கும் அனுப்பப்படாது.','Your family’s phone number marks your family on this phone. It is never sent anywhere.')) + '</p>' +
-      '<div class="field"><label class="label" for="famPhone">' + bi(L('குடும்ப போன் எண்','Family phone number')) + '</label><input class="inp" id="famPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="off" value="' + esc(F.phone || '') + '"></div>' +
-      '<div class="field"><label class="label" for="famName">' + bi(L('குடும்பப் பெயர் (விருப்பம்)','Family name (optional)')) + '</label><input class="inp" id="famName" maxlength="24" autocomplete="off" value="' + esc(F.name || '') + '"></div>' +
-      (F.msg ? '<p class="warn">' + bi(F.msg) + '</p>' : '') +
-      '<div class="row"><button class="btn" data-act="fam-create">' + bi(L('குடும்பத்தை உருவாக்கு','Create family')) + '</button></div>' +
-      '<button class="link start" data-act="fam-cancel">' + bi(STR.back) + '</button></div>';
+    return '<div class="stack"><h2 class="h">' + text(L('புதிய குடும்பம்','New family')) + '</h2>' +
+      '<p class="note">' + text(L('குடும்ப போன் எண் இந்த போனில் உங்கள் குடும்பத்தைக் குறிக்கும். அது எங்கும் அனுப்பப்படாது.','Your family’s phone number marks your family on this phone. It is never sent anywhere.')) + '</p>' +
+      '<div class="field"><label class="label" for="famPhone">' + text(L('குடும்ப போன் எண்','Family phone number')) + '</label><input class="inp" id="famPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="off" value="' + esc(F.phone || '') + '"></div>' +
+      '<div class="field"><label class="label" for="famName">' + text(L('குடும்பப் பெயர் (விருப்பம்)','Family name (optional)')) + '</label><input class="inp" id="famName" maxlength="24" autocomplete="off" value="' + esc(F.name || '') + '"></div>' +
+      (F.msg ? '<p class="warn">' + text(F.msg) + '</p>' : '') +
+      '<div class="row"><button class="btn" data-act="fam-create">' + text(L('குடும்பத்தை உருவாக்கு','Create family')) + '</button></div>' +
+      '<button class="link start" data-act="fam-cancel">' + text(STR.back) + '</button></div>';
   }
-  return '<div class="stack"><h2 class="h">' + bi(L('உனக்கான பாதை, உன் மொழியில்','Your path, in your language')) + '</h2>' +
-    '<p class="note">' + bi(L('தமிழில் மூன்று கேள்விகள். உனக்குப் பொருந்தும் வேலைப் பாதைகள், 4 வாரத் திட்டம், உனக்குக் கிடைக்கக்கூடிய உதவித்தொகைகள். இணையம் இல்லாமலும் வேலை செய்யும்.','Three questions in Tamil. Career paths that fit you, a 4-week plan, and the scholarships you may get. Works without a signal.')) + '</p>' +
-    '<div class="field"><label class="label" for="famPhone">' + bi(L('குடும்ப போன் எண்','Family phone number')) + '</label><div class="row"><input class="inp" id="famPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="off" value="' + esc(F.phone || '') + '"><button class="btn" data-act="fam-open">' + bi(L('திற','Open')) + '</button></div></div>' +
-    (F.msg ? '<p class="warn">' + bi(F.msg) + '</p>' + (F.missing ? '<button class="btn ghost" data-act="fam-new">' + bi(L('இந்த எண்ணுடன் புதிய குடும்பம்','New family with this number')) + '</button>' : '') : '') +
-    '<button class="btn ghost" data-act="fam-new">' + bi(L('புதிய குடும்பம்','New family')) + '</button>' +
-    '<p class="note">' + bi(L('எண் இந்த போனில் மட்டுமே இருக்கும்; எங்கும் அனுப்பப்படாது. ஒவ்வொரு மாணவருக்கும் தனிப் படக் குறியீடு உண்டு.','The number stays on this phone and is never sent. Each student still has her own picture PIN.')) + '</p>' +
-    '<p class="hint">Demo family: 98765 43210</p><button class="link start" data-act="fam-demo">Open the demo family</button></div>';
+  return '<div class="stack welcome"><h2 class="h">' + text(L('உனக்கான பாதை, உன் மொழியில்','Your path, in your language')) + '</h2>' +
+    '<p class="note intro">' + text(L('உனக்கான வேலைப் பாதைகள், 4 வாரத் திட்டம், உதவித்தொகைகள். இணையம் தேவையில்லை.','Explore career paths, a 4-week plan, and scholarships. Works offline.')) + '</p>' +
+    '<div class="field"><label class="label" for="famPhone">' + text(L('குடும்ப போன் எண்','Family phone number')) + '</label><div class="row"><input class="inp" id="famPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="off" value="' + esc(F.phone || '') + '"><button class="btn" data-act="fam-open">' + text(L('திற','Open')) + '</button></div>' +
+    (F.msg ? '<p class="warn" role="alert">' + text(F.msg) + '</p>' : '') +
+    '<p class="hint">' + text(L('இந்த எண் இந்த போனில் மட்டுமே இருக்கும்.','This number stays on this phone.')) + '</p></div>' +
+    '<div class="family-links"><button class="link" data-act="fam-new">' + text(F.missing ? L('இந்த எண்ணுடன் புதிய குடும்பம்','New family with this number') : L('புதிய குடும்பம்','New family')) + '</button>' +
+    '<button class="link" data-act="fam-demo">' + text(L('மாதிரிக் குடும்பத்தைத் திற','Open the demo family')) + '</button></div></div>';
 }
 function scrLock(){
   var fam = familyOf(S.family);
   if (!fam) return scrWelcome();
   if (!S.who) {
-    var people = fam.demo ? [['kavya','K','Kavya',L('மாணவி, 10ஆம் வகுப்பு','Student, Class 10')], ['anbu','A','Anbu',L('அண்ணன், ITI மாணவர்','Elder brother, ITI student')]] : [];
-    return '<div class="stack"><h2 class="h">' + bi(familyName(fam)) + '</h2>' +
-      '<p class="note">' + bi(L('யார் பயன்படுத்துகிறீர்கள்? ஒவ்வொருவருக்கும் படக் குறியீட்டுடன் தனி சுயவிவரம். · ' + maskPhone(fam.phone),'Who is using the phone? Each person has a private profile with a picture PIN. · ' + maskPhone(fam.phone))) + '</p>' +
-      '<div class="who">' + people.map(function(x){ return '<button data-act="who" data-id="' + x[0] + '"><span class="avatar">' + x[1] + '</span><span><b>' + x[2] + '</b>' + bi(x[3]) + '</span></button>'; }).join('') +
-      familyStudents(fam.phone).map(function(x){ var n = x.roll.slice(4); return '<button data-act="who" data-id="' + esc(x.roll) + '"><span class="avatar">' + esc(n) + '</span><span><b>' + esc(x.name || ('Roll ' + n)) + '</b>' + bi(L('மாணவர், 10-B · ரோல் ' + n, 'Student, Class 10-B · roll ' + n)) + '</span></button>'; }).join('') +
-      '<button data-act="who" data-id="new"><span class="avatar">+</span><span>' + bi(L('மாணவரைச் சேர்','Add a student')) + '</span></button></div>' +
-      '<button class="link start" data-act="fam-switch">' + bi(L('வேறு குடும்பம்','Switch family')) + '</button></div>';
+    var people = fam.demo ? [['kavya',L('கா','K'),L('காவ்யா','Kavya'),L('மாணவி, 10ஆம் வகுப்பு','Student, Class 10')], ['anbu',L('அ','A'),L('அன்பு','Anbu'),L('அண்ணன், ITI மாணவர்','Elder brother, ITI student')]] : [];
+    return '<div class="stack"><h2 class="h">' + text(familyName(fam)) + '</h2>' +
+      '<p class="family-prompt">' + text(L('யார் பயன்படுத்துகிறார்கள்?', 'Who’s using the phone?')) +
+      ' <span class="family-number">· ' + esc(maskPhone(fam.phone)) + '</span></p>' +
+      '<div class="who">' + people.map(function(x){ return '<button data-act="who" data-id="' + x[0] + '"><span class="avatar">' + text(x[1]) + '</span><span><b>' + text(x[2]) + '</b>' + text(x[3]) + '</span></button>'; }).join('') +
+      familyStudents(fam.phone).map(function(x){ var n = x.roll.slice(4); return '<button data-act="who" data-id="' + esc(x.roll) + '"><span class="avatar">' + esc(n) + '</span><span><b>' + esc(x.name || localized(L('ரோல் ' + n,'Roll ' + n))) + '</b>' + text(L('மாணவர், 10-B · ரோல் ' + n, 'Student, Class 10-B · roll ' + n)) + '</span></button>'; }).join('') +
+      '<button data-act="who" data-id="new"><span class="avatar">+</span><span>' + text(L('மாணவரைச் சேர்','Add a student')) + '</span></button></div>' +
+      '<button class="btn ghost family-switch" type="button" data-act="fam-switch">' + text(L('வேறு குடும்பம்','Switch family')) + '</button></div>';
   }
   if (S.who === 'new') return scrRegister();
-  var initial = S.who === 'anbu' ? 'A' : S.who === 'kavya' ? 'K' : esc(S.who.slice(4));
+  var initial = S.who === 'anbu' ? text(L('அ','A')) : S.who === 'kavya' ? text(L('கா','K')) : esc(S.who.slice(4));
   return '<div class="stack center"><span class="avatar big">' + initial + '</span>' +
-    '<h2 class="h">' + bi(L('உன் படக் குறியீட்டைத் தொடு','Tap your picture PIN')) + '</h2>' +
-    '<div class="dots">' + [0, 1, 2].map(function(i){ return '<span class="dot ' + (S.pin.length > i ? 'on' : '') + '"></span>'; }).join('') + '</div>' +
-    '<div class="pinpad">' + Object.keys(PIN_SVG).map(function(k){ return '<button class="pin" data-act="pin" data-id="' + k + '" aria-label="' + PIN_NAME[k].en + '">' + PIN_SVG[k] + '<span>' + esc(S.lang === 'en' ? PIN_NAME[k].en : PIN_NAME[k].ta) + '</span></button>'; }).join('') + '</div>' +
-    (S.pinMsg ? '<p class="warn">' + bi(S.pinMsg) + '</p>' : '') +
-    (pinLocked() ? '<p class="warn">' + bi(L('பல முறை தவறு. 30 நொடிகள் காத்திரு.', 'Too many wrong tries. Wait 30 seconds.')) + '</p>' : '') +
-    (S.who === 'kavya' ? '<p class="hint">Demo PIN for Kavya: sun, leaf, star</p>' : '') +
-    '<button class="link" data-act="who-back">' + bi(L('வேறு நபர்','Someone else')) + '</button></div>';
+    '<h2 class="h">' + text(L('உன் படக் குறியீட்டைத் தொடு','Tap your picture PIN')) + '</h2>' +
+    pinpad() +
+    (S.pinMsg ? '<p class="warn">' + text(S.pinMsg) + '</p>' : '') +
+    (pinLocked() ? '<p class="warn">' + text(L('பல முறை தவறு. 30 நொடிகள் காத்திரு.', 'Too many wrong tries. Wait 30 seconds.')) + '</p>' : '') +
+    (S.who === 'kavya' ? '<p class="hint">' + text(L('காவ்யாவின் மாதிரிப் படக் குறியீடு: சூரியன், இலை, நட்சத்திரம்','Demo PIN for Kavya: sun, leaf, star')) + '</p>' : '') +
+    '<button class="link" data-act="who-back">' + text(L('வேறு நபர்','Someone else')) + '</button></div>';
 }
 function pinLocked(){ return !!(S.pinLockUntil && Date.now() < S.pinLockUntil); }
 function pinpad(){
   return '<div class="dots">' + [0, 1, 2].map(function(i){ return '<span class="dot ' + (S.pin.length > i ? 'on' : '') + '"></span>'; }).join('') + '</div>' +
-    '<div class="pinpad">' + Object.keys(PIN_SVG).map(function(k){ return '<button class="pin" data-act="pin" data-id="' + k + '" aria-label="' + PIN_NAME[k].en + '">' + PIN_SVG[k] + '<span>' + esc(S.lang === 'en' ? PIN_NAME[k].en : PIN_NAME[k].ta) + '</span></button>'; }).join('') + '</div>';
+    '<div class="pinpad">' + Object.keys(PIN_SVG).map(function(k){ return '<button class="pin" data-act="pin" data-id="' + k + '">' + PIN_SVG[k] + '<span>' + text(PIN_NAME[k]) + '</span></button>'; }).join('') + '</div>';
 }
 // A student new to this phone: her roll number (sent with her progress), an optional first name (kept on this phone) and a picture PIN.
 function scrRegister(){
   var R = S.reg;
   if (R.step === 'roll') {
-    return '<div class="stack"><h2 class="h">' + bi(L('புதிய மாணவர்','New student')) + '</h2>' +
-      '<p class="note">' + bi(L('இந்த போனில் உனக்கென ஒரு தனி சுயவிவரம், படக் குறியீட்டுடன்.','Your own private profile on this phone, with a picture PIN.')) + '</p>' +
-      '<div class="field"><label class="label" for="regRoll">' + bi(L('வகுப்பு 10-B-யில் உன் ரோல் எண்','Your roll number in Class 10-B')) + '</label><input class="inp" id="regRoll" inputmode="numeric" maxlength="2" autocomplete="off" value="' + esc(R.roll) + '"></div>' +
-      '<div class="field"><label class="label" for="regName">' + bi(L('உன் பெயர் (விருப்பம்)','Your first name (optional)')) + '</label><input class="inp" id="regName" maxlength="24" autocomplete="off" value="' + esc(R.name) + '"></div>' +
-      (R.msg ? '<p class="warn">' + bi(R.msg) + '</p>' : '') +
-      '<p class="note">' + bi(L('ஆசிரியர் உன் பெயர், ரோல் எண், முன்னேற்றத்தை மட்டுமே பார்ப்பார். மற்ற விவரங்கள் இந்த போனில் மட்டுமே இருக்கும்.','Your teacher sees your first name, roll number and progress. Your other details stay on this phone.')) + '</p>' +
-      '<div class="row"><button class="btn" data-act="reg-next">' + bi(L('தொடர்','Continue')) + '</button></div>' +
-      '<button class="link start" data-act="who-back">' + bi(L('வேறு நபர்','Someone else')) + '</button></div>';
+    return '<div class="stack"><h2 class="h">' + text(L('புதிய மாணவர்','New student')) + '</h2>' +
+      '<div class="field"><label class="label" for="regRoll">' + text(L('வகுப்பு 10-B-யில் உன் ரோல் எண்','Your roll number in Class 10-B')) + '</label><input class="inp" id="regRoll" inputmode="numeric" maxlength="2" autocomplete="off" value="' + esc(R.roll) + '"></div>' +
+      '<div class="field"><label class="label" for="regName">' + text(L('உன் பெயர் (விருப்பம்)','Your first name (optional)')) + '</label><input class="inp" id="regName" maxlength="24" autocomplete="off" value="' + esc(R.name) + '"></div>' +
+      (R.msg ? '<p class="warn">' + text(R.msg) + '</p>' : '') +
+      '<p class="note">' + text(L('ஆசிரியர் உன் பெயர், ரோல் எண், முன்னேற்றத்தை மட்டுமே பார்ப்பார். மற்ற விவரங்கள் இந்த போனில் மட்டுமே இருக்கும்.','Your teacher sees your first name, roll number and progress. Your other details stay on this phone.')) + '</p>' +
+      '<div class="row"><button class="btn" data-act="reg-next">' + text(L('தொடர்','Continue')) + '</button></div>' +
+      '<button class="link start" data-act="who-back">' + text(L('வேறு நபர்','Someone else')) + '</button></div>';
   }
   if (R.step === 'details') return scrDetails(true);
   return '<div class="stack center"><span class="avatar big">' + esc(R.roll.slice(4)) + '</span>' +
-    '<h2 class="h">' + bi(L('உன் படக் குறியீட்டுக்கு 3 படங்களைத் தொடு','Tap 3 pictures for your PIN')) + '</h2>' +
-    '<p class="note">' + bi(L('இவற்றை நினைவில் வை. அடுத்த முறை இவற்றைத் தொட்டுத் திறக்கலாம்.','Remember them. Next time, tap the same 3 to open your profile.')) + '</p>' +
-    pinpad() + '<button class="link" data-act="reg-back">' + bi(STR.back) + '</button></div>';
+    '<h2 class="h">' + text(L('உன் படக் குறியீட்டுக்கு 3 படங்களைத் தொடு','Tap 3 pictures for your PIN')) + '</h2>' +
+    '<p class="note">' + text(L('இவற்றை நினைவில் வை. அடுத்த முறை இவற்றைத் தொட்டுத் திறக்கலாம்.','Remember them. Next time, tap the same 3 to open your profile.')) + '</p>' +
+    pinpad() + '<button class="link" data-act="reg-back">' + text(STR.back) + '</button></div>';
 }
 function voiceBlock(q){
   var mine = V.qid === q.id, on = isOnline(), h = '';
   if (!on && !(mine && V.state === 'recording')) {
-    h += '<button class="speak" data-act="speak" data-q="' + q.id + '" aria-disabled="true">' + ic('mic') + bi(STR.speak) + '</button>';
-    return h + '<p class="vstate">' + bi(STR.voiceOffline) + '</p>';
+    h += '<button class="speak" data-act="speak" data-q="' + q.id + '" aria-disabled="true">' + ic('mic') + text(STR.speak) + '</button>';
+    return h + '<p class="vstate">' + text(STR.voiceOffline) + '</p>';
   }
   var rec = mine && V.state === 'recording', busy = mine && V.state === 'busy';
-  h += '<button class="speak' + (rec ? ' rec' : '') + '" data-act="speak" data-q="' + q.id + '"' + (busy ? ' aria-disabled="true"' : '') + ' aria-label="' + (rec ? 'Stop recording' : 'Answer by voice') + '">' +
-    ic(rec ? 'stop' : 'mic') + bi(rec ? STR.stop : STR.speak) + '</button>';
-  if (rec) h += '<p class="vstate">' + bi(STR.recording) + ' <b id="vTimer">0:00</b></p>';
-  else if (busy) h += '<p class="vstate">' + bi(STR.understanding) + '</p>';
+  h += '<button class="speak' + (rec ? ' rec' : '') + '" data-act="speak" data-q="' + q.id + '"' + (busy ? ' aria-disabled="true"' : '') + ' aria-label="' + text(rec ? L('பதிவை நிறுத்து','Stop recording') : L('குரலில் பதிலளி','Answer by voice')) + '">' +
+    ic(rec ? 'stop' : 'mic') + text(rec ? STR.stop : STR.speak) + '</button>';
+  if (rec) h += '<p class="vstate">' + text(STR.recording) + ' <b id="vTimer">0:00</b></p>';
+  else if (busy) h += '<p class="vstate">' + text(STR.understanding) + '</p>';
   else if (mine && V.state === 'result') {
-    h += '<p class="heard"><span class="inline">' + bi(STR.heard) + '</span> <span class="q">“' + esc(V.transcript || '') + '”</span>' + (V.fake ? ' <span class="sim inline">' + bi(STR.simulated) + '</span>' : '') + '</p>';
-    h += '<p class="vstate">' + bi(strongSuggestion() ? STR.confirm : STR.notCaught) + '</p>';
-  } else h += '<p class="vstate">' + bi(V.note && mine ? V.note : STR.voiceHint) + '</p>';
+    h += '<p class="heard"><span class="inline">' + text(STR.heard) + '</span> <span class="q">“' + esc(V.transcript || '') + '”</span>' + (V.fake ? ' <span class="sim inline">' + text(STR.simulated) + '</span>' : '') + '</p>';
+    h += '<p class="vstate" id="sugNote">' + text(strongSuggestion() ? STR.confirm : STR.notCaught) + '</p>';
+  } else if (V.note && mine) h += '<p class="vstate">' + text(V.note) + '</p>';
   return h;
 }
 function strongSuggestion(){ return V.state === 'result' && V.suggestion && V.suggestion.confidence >= 0.5 ? V.suggestion.option_id : null; }
 function scrDiscover(){
-  var g = S.greet;
-  var h = '<div class="msg">' + bi(L('வணக்கம்' + (g ? ' ' + g.ta : '') + '! மூன்று சிறு கேள்விகள். பேசலாம், அல்லது படத்தைத் தொடலாம்.', 'Hello' + (g ? ' ' + g.en : '') + '! Three short questions. Speak, or tap a picture.')) + '</div>';
-  var qi = qIndex();
-  QUESTIONS.forEach(function(q, i){
-    if (i > qi) return;
-    var cur = i === qi;
-    h += '<div class="msg"' + (cur ? ' id="curQ"' : '') + '><div class="qrow"><div>' + bi(q.q) + '</div><button class="iconbtn" data-act="say" data-q="' + i + '" aria-label="Read the question aloud">' + ic('speaker') + '</button></div></div>';
-    if (!cur) {
-      var o = q.opts.filter(function(x){ return x.id === S.answers[q.id]; })[0];
-      h += '<div class="msg me">' + bi(o.label) + '</div>';
-    } else {
-      var sug = V.qid === q.id ? strongSuggestion() : null;
-      h += voiceBlock(q);
-      h += '<div class="tiles">' + q.opts.map(function(o){ return '<button class="tile' + (sug === o.id ? ' suggested' : '') + '" data-act="ans" data-q="' + q.id + '" data-o="' + o.id + '"' + (sug === o.id ? ' aria-describedby="sugNote"' : '') + '>' + ic(o.icon) + '<span>' + bi(o.label) + '</span></button>'; }).join('') + '</div>';
-    }
-  });
-  if (qi === QUESTIONS.length && S.detailsDone) {
-    h += '<div class="msg">' + bi(L('நன்றி! உன் பதில்களிலிருந்து உன் திறன்கள் இதோ.','Thank you! Here are the skills your answers show.')) + '</div>' +
-      '<button class="btn" data-act="go" data-s="skills">' + bi(L('தொடர்','Continue')) + '</button>' +
-      '<button class="link start" data-act="go" data-s="details">' + bi(L('என் பள்ளி, குடும்ப விவரங்களை மாற்று','Change my school and family details')) + '</button>';
-  } else if (qi === QUESTIONS.length) {
-    h += '<div class="msg">' + bi(L('நன்றி! இப்போது சில விவரங்கள். இவை இந்த போனில் மட்டுமே இருக்கும்.','Thank you! Now a few details. They stay on this phone only.')) + '</div>' +
-      '<button class="btn" data-act="go" data-s="details">' + bi(L('தொடர்','Continue')) + '</button>';
-  } else if (S.who === 'kavya') {
-    h += '<button class="link" data-act="sample-answers">Use Kavya’s sample answers</button>';
+  var qi = qIndex(), q = QUESTIONS[qi], h = '';
+  if (q) {
+    var sug = V.qid === q.id ? strongSuggestion() : null;
+    h += '<p class="question-context">' + text(L('கேள்வி ' + (qi + 1) + ' / ' + QUESTIONS.length, 'Question ' + (qi + 1) + ' of ' + QUESTIONS.length)) + '</p>' +
+      '<div class="qrow question" id="curQ"><h2 class="h">' + text(q.q) + '</h2><button class="iconbtn" data-act="say" data-q="' + qi + '" aria-label="' + text(L('கேள்வியைக் குரலில் கேள்','Read the question aloud')) + '">' + ic('speaker') + '</button></div>' +
+      voiceBlock(q) +
+      '<div class="tiles">' + q.opts.map(function(o){ return '<button class="tile' + (sug === o.id ? ' suggested' : '') + '" data-act="ans" data-q="' + q.id + '" data-o="' + o.id + '"' + (sug === o.id ? ' aria-describedby="sugNote"' : '') + '>' + ic(o.icon) + '<span>' + text(o.label) + '</span></button>'; }).join('') + '</div>';
+    if (S.who === 'kavya') h += '<button class="link start" data-act="sample-answers">' + text(L('காவ்யாவின் மாதிரிப் பதில்களைப் பயன்படுத்து','Use Kavya’s sample answers')) + '</button>';
+  } else if (S.detailsDone) {
+    h += '<h2 class="h">' + text(L('உன் திறன்கள்','Your skills')) + '</h2>' +
+      '<button class="btn" data-act="go" data-s="skills">' + text(L('தொடர்','Continue')) + '</button>' +
+      '<button class="link start" data-act="go" data-s="details">' + text(L('என் பள்ளி, குடும்ப விவரங்களை மாற்று','Change my school and family details')) + '</button>';
+  } else {
+    h += '<h2 class="h">' + text(L('உன் பள்ளி, குடும்ப விவரங்கள்','Your school and family details')) + '</h2>' +
+      '<p class="note">' + text(L('இந்த விவரங்கள் இந்த போனில் மட்டுமே இருக்கும்.','These details stay on this phone.')) + '</p>' +
+      '<button class="btn" data-act="go" data-s="details">' + text(L('தொடர்','Continue')) + '</button>';
+  }
+  if (qi) {
+    h += '<details class="group answer-history"><summary>' + text(L('உன் பதில்கள்','Your answers')) + '</summary>' +
+      QUESTIONS.slice(0, qi).map(function(previous){
+        var choice = previous.opts.find(function(o){ return o.id === S.answers[previous.id]; });
+        return choice ? '<div class="msg">' + text(previous.q) + '</div><div class="msg me">' + text(choice.label) + '</div>' : '';
+      }).join('') + '</details>';
   }
   return h;
 }
@@ -275,22 +363,22 @@ var ROWS = [
 ];
 function scrDetails(adding){
   var p = S.profile;
-  var h = '<h2 class="h">' + bi(adding ? L('பள்ளி, குடும்ப விவரங்கள்','School and family details') : L('உன்னைப் பற்றி சில விவரங்கள்','A few details about you')) + '</h2>' +
-    (adding ? '<p class="note">' + bi(L('உதவித்தொகைகளைச் சரிபார்க்க இவை தேவை. தெரியாதவற்றை விட்டுவிடலாம்; பிறகு மாற்றலாம்.','These are used to check scholarships. Skip anything you don’t know; you can change them later.')) + '</p>' : '') +
-    '<div class="banner">' + ic('lock') + '<div>' + bi(L('இவை இந்த போனில் மட்டுமே இருக்கும். ஆசிரியருக்கோ எங்கள் சர்வருக்கோ அனுப்பப்படாது.','These stay on this phone. They are never sent to your teacher or to our server.')) + '</div></div>';
+  var h = '<h2 class="h">' + text(adding ? L('பள்ளி, குடும்ப விவரங்கள்','School and family details') : L('உன்னைப் பற்றி சில விவரங்கள்','A few details about you')) + '</h2>' +
+    (adding ? '<p class="note">' + text(L('உதவித்தொகைகளைச் சரிபார்க்க இவை தேவை. தெரியாதவற்றை விட்டுவிடலாம்; பிறகு மாற்றலாம்.','These are used to check scholarships. Skip anything you don’t know; you can change them later.')) + '</p>' : '') +
+    '<div class="banner">' + ic('lock') + '<div>' + text(L('இவை இந்த போனில் மட்டுமே இருக்கும். ஆசிரியருக்கோ எங்கள் சர்வருக்கோ அனுப்பப்படாது.','These stay on this phone. They are never sent to your teacher or to our server.')) + '</div></div>';
   ROWS.forEach(function(r){
     if (r.show && !r.show(p)) return;
-    h += '<div class="field"><span class="label">' + bi(r.q) + '</span><div class="seg">' + r.o.map(function(o){
+    h += '<div class="field"><span class="label">' + text(r.q) + '</span><div class="seg">' + r.o.map(function(o){
       var on = p[r.k] === o[0];
-      return '<button data-act="set" data-k="' + r.k + '" data-v="' + esc(JSON.stringify(o[0])) + '" aria-pressed="' + on + '">' + bi(o[1]) + '</button>';
+      return '<button data-act="set" data-k="' + r.k + '" data-v="' + esc(JSON.stringify(o[0])) + '" aria-pressed="' + on + '">' + text(o[1]) + '</button>';
     }).join('') + '</div></div>';
   });
-  h += '<div class="field"><span class="label">' + bi(L('உன்னிடம் உள்ள ஆவணங்கள்','Documents you have')) + '</span><div class="seg">' + Object.keys(DOCS).map(function(d){
-    return '<button data-act="doc" data-d="' + d + '" aria-pressed="' + (p.docs[d] === true) + '">' + bi(DOCS[d].name) + '</button>';
+  h += '<div class="field"><span class="label">' + text(L('உன்னிடம் உள்ள ஆவணங்கள்','Documents you have')) + '</span><div class="seg">' + Object.keys(DOCS).map(function(d){
+    return '<button data-act="doc" data-d="' + d + '" aria-pressed="' + (p.docs[d] === true) + '">' + text(DOCS[d].name) + '</button>';
   }).join('') + '</div></div>';
-  if (adding) return '<div class="stack">' + h + '<div class="row"><button class="btn" data-act="reg-details">' + bi(L('தொடர்','Continue')) + '</button></div><button class="link start" data-act="reg-back">' + bi(STR.back) + '</button></div>';
-  h += '<div class="row">' + (S.who === 'kavya' ? '<button class="btn ghost" data-act="sample-profile">Fill Kavya’s sample details</button>' : '') +
-    '<button class="btn" data-act="go" data-s="skills">' + bi(L('தொடர்','Continue')) + '</button></div>';
+  if (adding) return '<div class="stack">' + h + '<div class="row"><button class="btn" data-act="reg-details">' + text(L('தொடர்','Continue')) + '</button></div><button class="link start" data-act="reg-back">' + text(STR.back) + '</button></div>';
+  h += '<div class="row">' + (S.who === 'kavya' ? '<button class="btn ghost" data-act="sample-profile">' + text(L('காவ்யாவின் மாதிரி விவரங்களை நிரப்பு','Fill Kavya’s sample details')) + '</button>' : '') +
+    '<button class="btn" data-act="go" data-s="skills">' + text(L('தொடர்','Continue')) + '</button></div>';
   return h;
 }
 function topSkills(){
@@ -301,33 +389,31 @@ function scrSkills(){
   if (qIndex() < QUESTIONS.length) return emptyState(L('முதலில் மூன்று கேள்விகளுக்குப் பதில் சொல்','Answer the three questions first'), 'discover');
   var from = {};
   QUESTIONS.forEach(function(q){ var o = q.opts.filter(function(x){ return x.id === S.answers[q.id]; })[0]; Object.keys(o.tags).forEach(function(k){ (from[k] = from[k] || []).push(o.label); }); });
-  return '<h2 class="h">' + bi(L('நீ ஏற்கனவே பயன்படுத்தும் திறன்கள்','Skills you already use')) + '</h2>' +
-    '<p class="note">' + bi(L('மதிப்பெண்களிலிருந்து அல்ல, உன் தினசரி வேலைகளிலிருந்து கண்டறியப்பட்டது.','Found from what you do every day, not from your marks.')) + '</p>' +
-    topSkills().map(function(k){ return '<div class="card"><span class="h3">' + bi(SKILL[k]) + '</span><p class="meta">' + bi(catL(L('இதிலிருந்து: ','From: '), joinL(from[k]))) + '</p></div>'; }).join('') +
-    '<div class="row"><button class="btn" data-act="go" data-s="paths">' + bi(L('ஆம், இது நான்','Yes, that’s me')) + '</button><button class="btn quiet" data-act="redo">' + bi(L('மீண்டும் பதில் சொல்','Answer again')) + '</button></div>';
+  return '<h2 class="h">' + text(L('நீ ஏற்கனவே பயன்படுத்தும் திறன்கள்','Skills you already use')) + '</h2>' +
+    topSkills().map(function(k){ return '<div class="card"><span class="h3">' + text(SKILL[k]) + '</span><p class="meta">' + text(catL(L('இதிலிருந்து: ','From: '), joinL(from[k]))) + '</p></div>'; }).join('') +
+    '<div class="row"><button class="btn" data-act="go" data-s="paths">' + text(L('ஆம், இது நான்','Yes, that’s me')) + '</button><button class="btn quiet" data-act="redo">' + text(L('மீண்டும் பதில் சொல்','Answer again')) + '</button></div>';
 }
 // A pulli kolam: eight dots and one unbroken line looping around four of them. Used only for empty states.
 var KOLAM = '<svg class="kolam" viewBox="0 0 60 60" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="12" r="2.2"/><circle cx="30" cy="12" r="2.2"/><circle cx="48" cy="12" r="2.2"/><circle cx="12" cy="30" r="2.2"/><circle cx="48" cy="30" r="2.2"/><circle cx="12" cy="48" r="2.2"/><circle cx="30" cy="48" r="2.2"/><circle cx="48" cy="48" r="2.2"/></g><path d="M30 30C22 22 22 3 30 3C38 3 38 22 30 30C38 22 57 22 57 30C57 38 38 38 30 30C38 38 38 57 30 57C22 57 22 38 30 30C22 38 3 38 3 30C3 22 22 22 30 30Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 function emptyState(msg, target){
-  return '<div class="card"><div class="empty-kolam">' + KOLAM + '<p class="why">' + bi(msg) + '</p></div><button class="btn" data-act="go" data-s="' + target + '">' + bi(L('அங்கே செல்','Go there')) + '</button></div>';
+  return '<div class="card"><div class="empty-kolam">' + KOLAM + '<p class="why">' + text(msg) + '</p></div><button class="btn" data-act="go" data-s="' + target + '">' + text(L('அங்கே செல்','Go there')) + '</button></div>';
 }
 function scrPaths(){
   if (qIndex() < QUESTIONS.length) return emptyState(L('முதலில் மூன்று கேள்விகளுக்குப் பதில் சொல்','Answer the three questions first'), 'discover');
   var rec = recommend(S.answers, S.profile), sk = rec.skills;
   var list = rec.picks.map(function(c){ return { c:c, wild:false }; });
   if (rec.wild) list.push({ c:rec.wild, wild:true });
-  var h = '<h2 class="h">' + bi(L('உனக்கான பாதைகள்','Paths for you')) + '</h2>' +
-    '<p class="note">' + bi(L('3 பொருத்தமான பாதைகள், 1 வித்தியாசமான வாய்ப்பு. பாலினத்தைப் பார்த்துப் பாதைகள் தேர்வு செய்யப்படுவதில்லை.','3 good fits and 1 wildcard. Gender is never used to pick paths.')) + '</p>';
+  var h = '<h2 class="h">' + text(L('உனக்கான பாதைகள்','Paths for you')) + '</h2>';
   list.forEach(function(x){
     var p = x.c.path, chosen = S.path === p.id;
     var match = Object.keys(p.tags).filter(function(k){ return sk[k]; }).sort(function(a, b){ return p.tags[b] * sk[b] - p.tags[a] * sk[a]; }).slice(0, 2).map(function(k){ return SKILL[k]; });
     h += '<article class="card' + (chosen ? ' chosen' : '') + '" data-path="' + p.id + '">' +
-      '<div class="row"><span class="chip ' + (x.wild ? 'wild' : 'ok') + '">' + bi(x.wild ? L('வித்தியாசமான வாய்ப்பு','Wildcard') : L('பொருத்தமானது','Good fit')) + '</span></div>' +
-      '<span class="h3">' + bi(p.name) + '</span><p class="meta">' + bi(p.route) + '</p>' +
-      (match.length ? '<p class="why">' + bi(catL(L('பொருந்துவது: ','Matches: '), joinL(match))) + '</p>' : '<p class="why">' + bi(L('நீ இன்னும் யோசிக்காத ஒரு வழி','A road you may not have thought about')) + '</p>') +
-      (S.story === p.id ? '<blockquote class="story">' + bi(p.story) + '<small>Illustrative story; real ones are recorded in Tamil in the pilot.</small></blockquote>' : '') +
-      '<div class="row"><button class="btn ghost" data-act="story" data-id="' + p.id + '">' + ic('play') + bi(L('கதை கேள்','Play story')) + '</button>' +
-      '<button class="btn" data-act="choose" data-id="' + p.id + '">' + bi(chosen ? L('தேர்ந்தெடுத்தது','Chosen') : L('இதைத் தேர்ந்தெடு','Choose this')) + '</button></div></article>';
+      '<div class="row"><span class="chip ' + (x.wild ? 'wild' : 'ok') + '">' + text(x.wild ? L('வித்தியாசமான வாய்ப்பு','Wildcard') : L('பொருத்தமானது','Good fit')) + '</span></div>' +
+      '<span class="h3">' + text(p.name) + '</span><p class="meta">' + text(p.route) + '</p>' +
+      (match.length ? '<p class="why">' + text(catL(L('பொருந்துவது: ','Matches: '), joinL(match))) + '</p>' : '<p class="why">' + text(L('நீ இன்னும் யோசிக்காத ஒரு வழி','A road you may not have thought about')) + '</p>') +
+      (S.story === p.id ? '<blockquote class="story">' + text(p.story) + '<small>' + text(L('இது ஒரு மாதிரிக் கதை. முன்னோட்டத் திட்டத்தில் உண்மைக் கதைகள் தமிழில் பதிவாகின்றன.','Illustrative story; real ones are recorded in Tamil in the pilot.')) + '</small></blockquote>' : '') +
+      '<div class="row"><button class="btn ghost" data-act="story" data-id="' + p.id + '">' + ic('play') + text(L('கதை கேள்','Play story')) + '</button>' +
+      '<button class="btn" data-act="choose" data-id="' + p.id + '">' + text(chosen ? L('தேர்ந்தெடுத்தது','Chosen') : L('இதைத் தேர்ந்தெடு','Choose this')) + '</button></div></article>';
   });
   return h;
 }
@@ -335,20 +421,28 @@ function scrPlan(){
   var path = currentPath();
   if (!path) return emptyState(L('முதலில் ஒரு பாதையைத் தேர்ந்தெடு','Choose a path first'), 'paths');
   var all = [].concat.apply([], S.plan), done = all.filter(function(t){ return S.done[t.id]; }).length;
-  var h = '<h2 class="h">' + bi(L('உன் 4 வாரத் திட்டம்','Your 4-week plan')) + '</h2><p class="note">' + bi(path.name) + '</p>';
+  var h = '<h2 class="h">' + text(L('உன் 4 வாரத் திட்டம்','Your 4-week plan')) + '</h2><p class="note">' + text(path.name) + '</p>';
   // pulli: one dot per step, grouped by week; a done step is a filled dot
-  h += '<div class="pulli" role="img" aria-label="' + done + ' of ' + all.length + ' steps done">' + S.plan.map(function(week, w){
+  h += '<div class="pulli" role="img" aria-label="' + text(L(all.length + ' படிகளில் ' + done + ' முடிந்தன', done + ' of ' + all.length + ' steps done')) + '">' + S.plan.map(function(week, w){
     return '<span class="wk"><small>' + esc(S.lang === 'en' ? 'Week ' + (w + 1) : 'வாரம் ' + (w + 1)) + '</small>' + (week.length ? week.map(function(t){ return '<i class="pd' + (S.done[t.id] ? ' on' : '') + '"></i>'; }).join('') : '–') + '</span>';
   }).join('') + '</div>';
-  nextDecision(path, S.profile).forEach(function(d){ h += '<div class="banner ochre">' + ic('calendar') + '<div>' + bi(d) + '</div></div>'; });
+  var dates = upcomingDates(path, S.profile);
+  h += '<section class="agenda" aria-labelledby="plan-dates"><h3 id="plan-dates">' + text(L('வரவிருக்கும் தேதிகள்','Upcoming dates')) + '</h3><ul class="agenda-list" role="list">' +
+    dates.map(function(date){
+      return '<li><div class="agenda-date"><strong>' + text(date.month) + '</strong>' +
+        (date.year ? '<span>' + date.year + '</span>' : '') +
+        (date.certainty ? '<small>' + text(date.certainty) + '</small>' : '') +
+        '</div><div class="agenda-event"><strong>' + text(date.title) + '</strong>' +
+        (date.note ? '<small>' + text(date.note) + '</small>' : '') + '</div></li>';
+    }).join('') + '</ul></section>';
   S.plan.forEach(function(week, w){
-    h += '<div class="week"><h4>' + bi(L('வாரம் ' + (w + 1), 'Week ' + (w + 1))) + '</h4>' + (week.length ? week.map(function(t){
+    h += '<div class="week"><h4>' + text(L('வாரம் ' + (w + 1), 'Week ' + (w + 1))) + '</h4>' + (week.length ? week.map(function(t){
       var d = !!S.done[t.id];
-      return '<label class="task' + (d ? ' done' : '') + '"><input type="checkbox" data-act="task" data-id="' + t.id + '"' + (d ? ' checked' : '') + '><span>' + bi(t.text) + '</span></label>';
-    }).join('') : '<p class="note">' + bi(L('இந்த வாரம் எதுவும் இல்லை','Nothing left this week')) + '</p>') + '</div>';
+      return '<label class="task' + (d ? ' done' : '') + '"><input type="checkbox" data-act="task" data-id="' + t.id + '"' + (d ? ' checked' : '') + '><span>' + text(t.text) + '</span></label>';
+    }).join('') : '<p class="note">' + text(L('இந்த வாரம் எதுவும் இல்லை','Nothing left this week')) + '</p>') + '</div>';
   });
-  h += '<div class="row between" style="align-items:center"><span class="note" id="planDone">' + done + '/' + all.length + ' ' + (S.lang === 'en' ? 'done' : S.lang === 'ta' ? 'முடிந்தது' : 'முடிந்தது · done') + '</span>' +
-    '<button class="btn quiet" data-act="reroute">' + bi(L('ஒரு படி தவறியதா?','Missed a step?')) + '</button></div>';
+  h += '<div class="row between" style="align-items:center"><span class="note" id="planDone">' + done + '/' + all.length + ' ' + text(L('முடிந்தது','done')) + '</span>' +
+    '<button class="btn quiet" data-act="reroute">' + text(L('ஒரு படி தவறியதா?','Missed a step?')) + '</button></div>';
   return h;
 }
 var STATUS = {
@@ -374,143 +468,177 @@ function reasonOf(e){
 }
 function schemeCard(e){
   var st = STATUS[e.status], s = e.s, now = e.status === 'yes' || e.status === 'likely';
-  var miss = (now || e.status === 'later') && e.missing.length ? '<p class="missing">' + bi(catL(L('இல்லாத ஆவணம்: ','Missing: '), joinL(e.missing.map(function(d){ return DOCS[d].name; })))) + '</p>' : '';
-  return '<article class="card" data-scheme="' + s.id + '" data-status="' + e.status + '"><div class="row"><span class="chip ' + st.cls + '">' + bi(st.label) + '</span></div><span class="h3">' + bi(s.name) + '</span>' +
-    '<p class="benefit">' + bi(s.benefit) + '</p><p class="reason">' + bi(reasonOf(e)) + '</p>' + miss +
-    '<p class="src">' + esc(s.by) + ' · <a href="' + s.source.url + '" target="_blank" rel="noopener">' + esc(s.source.label) + '</a> · checked ' + CHECKED + '</p>' +
-    (now ? '<button class="btn" data-act="ready" data-id="' + s.id + '">' + bi(L('விண்ணப்பத்துக்குத் தயாராகு','Get ready to apply')) + '</button>' : '') + '</article>';
+  var miss = (now || e.status === 'later') && e.missing.length ? '<p class="missing">' + text(catL(L('இல்லாத ஆவணம்: ','Missing: '), joinL(e.missing.map(function(d){ return DOCS[d].name; })))) + '</p>' : '';
+  return '<article class="card" data-scheme="' + s.id + '" data-status="' + e.status + '"><div class="row"><span class="chip ' + st.cls + '">' + text(st.label) + '</span></div><span class="h3">' + text(s.name) + '</span>' +
+    '<p class="benefit">' + text(s.benefit) + '</p><p class="reason">' + text(reasonOf(e)) + '</p>' + miss +
+    '<p class="src">' + (S.lang === 'en' ? esc(s.by) + ' · ' : '') + '<a href="' + s.source.url + '" target="_blank" rel="noopener">' + text(L('விதிகளுக்கான ஆதாரம்', s.source.label)) + '</a> · ' + text(L('சரிபார்த்த தேதி: 22 நவம்பர் 2026', 'checked ' + CHECKED)) + '</p>' +
+    (now ? '<button class="btn" data-act="ready" data-id="' + s.id + '">' + text(L('விண்ணப்பத்துக்குத் தயாராகு','Get ready to apply')) + '</button>' : '') + '</article>';
 }
 function scrSupport(){
   var evals = evaluateAll(S.profile, currentPath());
   var g = { now:[], later:[], ifp:[], ask:[], no:[] };
   evals.forEach(function(e){ ({ yes:g.now, likely:g.now, later:g.later, 'if':g.ifp, ask:g.ask, no:g.no })[e.status].push(e); });
-  var h = '<h2 class="h">' + bi(L('உனக்குக் கிடைக்கும் உதவி','Support you can get')) + '</h2>' +
-    '<div class="banner">' + ic('shield') + '<div>' + bi(L('சோதிக்கப்பட்ட விதிகளால் இந்த போனிலேயே சரிபார்க்கப்பட்டது. இணையம் தேவையில்லை.','Checked on this phone by tested rules. No internet needed.')) + '</div></div>';
-  function sec(title, arr){ return arr.length ? '<p class="group-h">' + bi(title) + '</p>' + arr.map(schemeCard).join('') : ''; }
+  var h = '<h2 class="h">' + text(L('உனக்குக் கிடைக்கும் உதவி','Support you can get')) + '</h2>';
+  function sec(title, arr){ return arr.length ? '<p class="group-h">' + text(title) + '</p>' + arr.map(schemeCard).join('') : ''; }
   h += sec(L('இப்போது','Now'), g.now) + sec(L('பின்னர்','Later, if you stay on track'), g.later) + sec(L('நீ தேர்ந்தெடுக்கும் படிப்பைப் பொறுத்து','Depends on the course you choose'), g.ifp) + sec(L('ஒரு பதில் தேவை','Needs one more answer'), g.ask);
-  if (g.no.length) h += '<details class="group"><summary>' + bi(L('உனக்குப் பொருந்தாதவை (' + g.no.length + ')', 'Not for you (' + g.no.length + '), with the reason')) + '</summary>' + g.no.map(schemeCard).join('') + '</details>';
+  if (g.no.length) h += '<details class="group"><summary>' + text(L('உனக்குப் பொருந்தாதவை (' + g.no.length + ')', 'Not for you (' + g.no.length + '), with the reason')) + '</summary>' + g.no.map(schemeCard).join('') + '</details>';
   return h;
 }
 function scrChecks(){
-  return '<button class="link start" data-act="checks-back">' + bi(STR.back) + '</button><div class="pbody embed">' + panelChecks() + '</div>';
+  return '<button class="link start" data-act="checks-back">' + text(STR.back) + '</button><div class="pbody embed">' + panelChecks() + '</div>';
 }
 function sheetReady(id){
   var s = SCHEME[id], e = evaluate(s, S.profile, currentPath());
-  return '<div class="sheet-bg" data-act="close-sheet"><div class="sheet" data-stop="1" role="dialog" aria-label="Get ready to apply">' +
-    '<span class="h3">' + bi(s.name) + '</span><p class="note">' + bi(L('விண்ணப்பப் பட்டியல் இந்த போனில் சேமிக்கப்பட்டது','Checklist saved on this phone')) + '</p>' +
-    s.docs.map(function(d){ var have = S.profile.docs[d] === true; return '<div class="doc"><div><b>' + bi(DOCS[d].name) + '</b>' + (have ? '' : '<span class="en">' + esc(DOCS[d].how.en) + '</span>') + '</div><span class="' + (have ? 'have' : 'need') + '">' + bi(have ? L('உள்ளது','Have it') : L('இல்லை','Missing')) + '</span></div>'; }).join('') +
-    '<div class="banner">' + ic('shield') + '<div>' + bi(L('இந்தத் திரையை உன் ஆசிரியர் அல்லது இ-சேவை பணியாளரிடம் காட்டு. அவர்கள் அதிகாரப்பூர்வ இணையதளத்தில் விண்ணப்பிப்பார்கள்.','Show this screen to your teacher or the e-Sevai operator. They submit it on the official portal.')) + '</div></div>' +
-    (e.likely ? '<p class="missing">' + bi(L('BC/MBC: உன் சமூகம் மத்திய OBC பட்டியலில் உள்ளதா என ஆசிரியரிடம் உறுதிசெய்','BC/MBC: check with your teacher that your community is on the central OBC list')) + '</p>' : '') +
-    '<button class="btn" data-act="close-sheet">' + bi(L('சரி','Done')) + '</button></div></div>';
+  return '<div class="sheet-bg" data-act="close-sheet"><div class="sheet" data-stop="1" role="dialog" aria-modal="true" tabindex="-1" aria-label="' + text(L('விண்ணப்பத்துக்குத் தயாராகு','Get ready to apply')) + '">' +
+    '<h2 class="h3">' + text(s.name) + '</h2>' +
+    s.docs.map(function(d){ var have = S.profile.docs[d] === true; return '<div class="doc"><div><b>' + text(DOCS[d].name) + '</b>' + (have ? '' : '<span class="meta">' + text(DOCS[d].how) + '</span>') + '</div><span class="' + (have ? 'have' : 'need') + '">' + text(have ? L('உள்ளது','Have it') : L('இல்லை','Missing')) + '</span></div>'; }).join('') +
+    '<div class="banner">' + ic('shield') + '<div>' + text(L('இந்தத் திரையை உன் ஆசிரியர் அல்லது இ-சேவை பணியாளரிடம் காட்டு. அவர்கள் அதிகாரப்பூர்வ இணையதளத்தில் விண்ணப்பிப்பார்கள்.','Show this screen to your teacher or the e-Sevai operator. They submit it on the official portal.')) + '</div></div>' +
+    (e.likely ? '<p class="missing">' + text(L('BC/MBC: உன் சமூகம் மத்திய OBC பட்டியலில் உள்ளதா என ஆசிரியரிடம் உறுதிசெய்','BC/MBC: check with your teacher that your community is on the central OBC list')) + '</p>' : '') +
+    '<button class="btn" data-act="close-sheet">' + text(L('சரி','Done')) + '</button></div></div>';
 }
+document.addEventListener('appearancechange', function(){
+  if (S?.sheet === 'settings') renderSheet();
+});
+
 function sheetSettings(){
-  var langs = [['bi', STR.langBi], ['ta', STR.langTa], ['en', STR.langEn]];
-  return '<div class="sheet-bg" data-act="close-sheet"><div class="sheet" data-stop="1" role="dialog" aria-label="Settings">' +
-    '<span class="h3">' + bi(STR.settings) + '</span>' +
-    '<div class="field"><span class="label">' + bi(STR.language) + '</span><div class="seg">' + langs.map(function(x){ return '<button data-act="setlang" data-v="' + x[0] + '" aria-pressed="' + (S.lang === x[0]) + '">' + bi(x[1]) + '</button>'; }).join('') + '</div></div>' +
-    '<div class="field"><label class="label" for="passcode">' + bi(STR.passcode) + '</label><div class="row"><input class="inp" id="passcode" inputmode="numeric" autocomplete="off" value="' + esc(recall('op.passcode') || '') + '"><button class="btn" data-act="save-passcode">' + bi(STR.save) + '</button></div></div>' +
-    '<button class="btn quiet" data-act="open-shared">' + bi(STR.teacherSees) + '</button>' +
-    '<div class="row"><button class="btn quiet" data-act="open-checks">' + bi(STR.checks) + '</button><button class="btn quiet" data-act="reset">' + bi(STR.resetDemo) + '</button></div>' +
-    '<p class="note"><span class="inline">' + bi(STR.version) + '</span>: ' + (APP_VERSION ? esc(APP_VERSION) : bi(STR.notInstalled)) + '</p>' +
-    '<button class="btn" data-act="close-sheet">' + bi(STR.close) + '</button></div></div>';
-}
-// Exactly what this student's phone sends to her teacher, built from the same function the sync queue uses.
-function sheetShared(){
-  var roll = rollOf(S.who), rows = '';
-  if (roll && S.user) {
-    var p = progressOf(S.answers, S.path, S.plan, S.done, S.profile), rec = S.who === 'kavya' ? null : joinedStudent(S.who), path = currentPath();
-    var item = function(label, value){ return '<div class="doc"><b>' + bi(label) + '</b><span>' + value + '</span></div>'; };
-    rows = item(STR.fRoll, esc(roll)) +
-      (rec && rec.name ? item(STR.fName, esc(rec.name)) : '') +
-      item(STR.fPath, path ? bi(path.name) : bi(STR.none)) +
-      item(STR.fPlan, p.plan_done ? esc(p.plan_done) : '–') +
-      item(STR.fWeeks, p.weeks ? esc(p.weeks.join(' · ')) : '–') +
-      item(STR.fNext, p.next_task ? bi(STR.kinds[p.next_task]) : '–') +
-      item(STR.fBlocker, p.blocker ? bi(STR.blockers[p.blocker]) : bi(STR.none));
-  } else rows = '<p class="note">' + bi(STR.signInFirst) + '</p>';
-  return '<div class="sheet-bg" data-act="close-sheet"><div class="sheet" data-stop="1" role="dialog" aria-label="What your teacher sees">' +
-    '<span class="h3">' + bi(STR.teacherSees) + '</span><p class="note">' + bi(STR.teacherSeesNote) + '</p>' + rows +
-    '<p class="label"><b>' + bi(STR.neverLeaves) + '</b></p><p class="note">' + bi(STR.neverList) + '</p>' +
-    '<button class="btn" data-act="close-sheet">' + bi(STR.close) + '</button></div></div>';
+  var langs = [['ta', 'தமிழ்'], ['en', 'English']];
+  return '<div class="sheet-bg" data-act="close-sheet"><div class="sheet" data-stop="1" role="dialog" aria-modal="true" tabindex="-1" aria-label="' + text(STR.settings) + '">' +
+    '<h2 class="h3">' + text(STR.settings) + '</h2>' +
+    '<div class="field"><span class="label">' + text(STR.language) + '</span><div class="seg">' + langs.map(function(x){ return '<button data-act="setlang" data-v="' + x[0] + '" lang="' + x[0] + '" aria-pressed="' + (S.lang === x[0]) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div></div>' +
+    '<button class="theme-toggle" type="button" role="switch" data-act="toggle-theme" aria-checked="' + window.openPathAppearance.isDark() + '">' + text(STR.darkMode) +
+      '<span class="theme-track" aria-hidden="true"></span></button>' +
+    '<div class="field"><label class="label" for="passcode">' + text(STR.passcode) + '</label><div class="row"><input class="inp" id="passcode" inputmode="numeric" autocomplete="off" value="' + esc(recall('op.passcode') || '') + '"><button class="btn" data-act="save-passcode">' + text(STR.save) + '</button></div></div>' +
+    '<div class="sheet-actions"><button class="link" data-act="open-checks">' + text(STR.checks) + '</button><button class="link" data-act="reset">' + text(STR.resetDemo) + '</button></div>' +
+    '<p class="note"><span class="inline">' + text(STR.version) + '</span>: ' + (APP_VERSION ? esc(APP_VERSION) : text(STR.notInstalled)) + '</p>' +
+    '<button class="btn" data-act="close-sheet">' + text(STR.close) + '</button></div></div>';
 }
 function phNav(){
   var tabs = [['discover','compass',L('கண்டறி','Discover')], ['paths','route',L('பாதைகள்','Paths')], ['plan','calendar',L('திட்டம்','Plan')], ['support','shield',L('உதவி','Support')]];
   var group = { discover:'discover', details:'discover', skills:'discover', paths:'paths', plan:'plan', support:'support' }[S.screen];
-  return tabs.map(function(t){ return '<button data-act="go" data-s="' + t[0] + '"' + (group === t[0] ? ' aria-current="page"' : '') + '>' + ic(t[1]) + '<span class="ta">' + esc(t[2].ta) + '</span><span class="en">' + esc(t[2].en) + '</span></button>'; }).join('');
+  var links = tabs.map(function(t){ return '<button data-act="go" data-s="' + t[0] + '"' + (group === t[0] ? ' aria-current="page"' : '') + '>' + ic(t[1]) + '<span>' + text(t[2]) + '</span></button>'; }).join('');
+  if (!S.photoSession) return links;
+  var name = text(profileName());
+  return links + '<button class="profile-nav" data-act="go" data-s="profile" aria-label="' + name + ', ' +
+    text(L('சுயவிவரம்', 'profile')) + '"' + (S.screen === 'profile' ? ' aria-current="page"' : '') + '>' +
+    profileAvatar() + '<span class="profile-nav-name">' + name + '</span></button>';
 }
 
 /* ---------------- side panel (laptop width) ---------------- */
-var MARK = { 'true':['yes','yes'], 'false':['no','no'], 'null':['ask','?'], likely:['likely','likely'], future:['later','later'], path:['if','if course'] };
+var MARK = { 'true':['yes',L('ஆம்','yes')], 'false':['no',L('இல்லை','no')], 'null':['ask','?'],
+  likely:['likely',L('வாய்ப்புள்ளது','likely')], future:['later',L('பின்னர்','later')], path:['if',L('படிப்பைப் பொறுத்து','if course')] };
 function panelRules(){
   var path = currentPath(), evals = evaluateAll(S.profile, path);
-  return '<h2>How it decides</h2><p class="note">Every result comes from rules written as code, with a source and a check date. The language model only matches a spoken answer to one of the pictures, and she confirms it with a tap. The language model never decides who is eligible. Showing ' + (S.greet ? esc(S.greet.en) + '’s' : S.user ? 'this student’s' : 'Kavya’s') + ' current answers' + (path ? ' and the chosen path (' + esc(path.name.en) + ')' : '') + '.</p>' +
+  return '<h2>' + text(L('விதிகள் எப்படி செயல்படுகின்றன', 'How it decides')) + '</h2><p class="note">' + text(L('ஒவ்வொரு முடிவும் ஆதாரத்துடன் கூடிய விதியைப் பயன்படுத்துகிறது. குரல் மாதிரி நீ சொன்ன பதிலுக்குப் பொருந்தும் படத்தை மட்டும் பரிந்துரைக்கிறது. தகுதியை விதிகள்தான் தீர்மானிக்கின்றன.', 'Every result comes from a rule with a source. The voice model suggests a picture that matches the spoken answer. Eligibility is determined by the rules.')) + '</p>' +
     evals.map(function(e){
       var st = STATUS[e.status];
-      return '<details class="scheme"><summary><span>' + esc(e.s.name.en) + '</span><span class="chip ' + st.cls + '">' + esc(st.label.en) + '</span></summary>' +
-        '<ul class="trace">' + e.trace.map(function(x){ var m = MARK[String(x.r)]; return '<li><span class="mark ' + m[0] + '">' + m[1] + '</span><span>' + esc(x.c.label.en) + ' <code>' + esc(x.c.code) + '</code></span></li>'; }).join('') +
-        '<li><span class="mark ' + (e.timing === 'past' ? 'no' : e.timing === 'now' ? 'yes' : e.timing ? 'later' : 'ask') + '">' + (e.timing || '?') + '</span><span>timing <code>applies: ' + esc(e.s.when) + '</code></span></li></ul>' +
-        '<p class="src">' + esc(e.s.source.label) + ' · checked ' + CHECKED + '</p></details>';
+      return '<details class="scheme"><summary><span>' + text(e.s.name) + '</span><span class="chip ' + st.cls + '">' + text(st.label) + '</span></summary>' +
+        '<ul class="trace">' + e.trace.map(function(x){ var m = MARK[String(x.r)]; return '<li><span class="mark ' + m[0] + '">' + text(m[1]) + '</span><span>' + text(x.c.label) + ' <code>' + esc(x.c.code) + '</code></span></li>'; }).join('') +
+        '<li><span class="mark ' + (e.timing === 'past' ? 'no' : e.timing === 'now' ? 'yes' : e.timing ? 'later' : 'ask') + '">' + text(L(({past:'கடந்தது',now:'இப்போது',future:'பின்னர்'})[e.timing] || '?', e.timing || '?')) + '</span><span>' + text(L('காலம்','timing')) + ' <code>' + esc(e.s.when) + '</code></span></li></ul>' +
+        '<p class="src">' + text(L('சரிபார்த்த தேதி: 22 நவம்பர் 2026', e.s.source.label + ' · checked ' + CHECKED)) + '</p></details>';
     }).join('');
 }
 function fmtMs(ms){ return ms == null ? '–' : (ms / 1000).toFixed(1) + ' s'; }
 function pct(x){ return x == null ? '–' : Math.round(x * 1000) / 10 + '%'; }
 function speechChecks(){
   var e = EVAL;
-  if (!e) return '<h3 class="h3">Measured on real Tamil speech</h3><div class="check"><span class="big">–</span><p>Not measured yet.</p><small>The eval script writes these numbers after it runs on our Tamil recordings.</small></div>';
+  if (!e) return '<h3 class="h3">' + text(L('உண்மையான தமிழ்ப் பேச்சில் அளவீடு', 'Measured on real Tamil speech')) + '</h3><div class="check"><span class="big">–</span><p>' + text(L('இன்னும் அளவிடப்படவில்லை.', 'Not measured yet.')) + '</p><small>' + text(L('தமிழ்க் குரல் பதிவுகளை ஆய்வு செய்ததும் இந்த அளவீடுகள் தோன்றும்.', 'The eval script writes these numbers after it runs on our Tamil recordings.')) + '</small></div>';
   var lat = e.latency_ms || {}, tot = lat.total || {};
-  return '<h3 class="h3">Measured on real Tamil speech</h3>' +
-    '<p class="note">' + esc(e.date) + ' · ' + e.recordings + ' recordings · ' + e.speakers + ' speakers. The speakers were adults.' + (e.fake ? ' <b class="sim">Simulated voice: not a real measurement.</b>' : '') + '</p>' +
+  return '<h3 class="h3">' + text(L('உண்மையான தமிழ்ப் பேச்சில் அளவீடு', 'Measured on real Tamil speech')) + '</h3>' +
+    '<p class="note">' + esc(e.date) + ' · ' + text(L(e.recordings + ' பதிவுகள் · ' + e.speakers + ' பெரியவர்கள்', e.recordings + ' recordings · ' + e.speakers + ' speakers. The speakers were adults.')) + (e.fake ? ' <b class="sim">' + text(L('மாதிரிக் குரல் அளவீடு.', 'Simulated voice: not a real measurement.')) + '</b>' : '') + '</p>' +
     '<div class="checks">' +
-    '<div class="check"><span class="big">' + pct(e.cer) + '</span><p>character error rate of the speech-to-text (Saaras v4) against what each speaker read out.</p><small>Lower is better.</small></div>' +
-    '<div class="check"><span class="big">' + e.correct + '/' + e.recordings + '</span><p>answers matched to the right picture (Sarvam-105B, with the keyword fallback).</p><small>' + pct(e.no_suggestion_rate) + ' got no suggestion, so the student just taps.</small></div>' +
-    '<div class="check"><span class="big">' + fmtMs(tot.p50) + '</span><p>median time from the end of speaking to the suggestion; 90th percentile ' + fmtMs(tot.p90) + '.</p><small>Measured from the client, including the network.</small></div>' +
-    '<div class="check"><span class="big">₹' + (e.cost_per_conversation_inr == null ? '–' : e.cost_per_conversation_inr.toFixed(2)) + '</span><p>estimated cost of one Discover conversation (3 spoken answers), before GST.</p><small>' + esc(e.cost_basis || '') + '</small></div>' +
+    '<div class="check"><span class="big">' + pct(e.cer) + '</span><p>' + text(L('பேச்சை எழுத்தாக மாற்றும்போது ஏற்பட்ட எழுத்துப் பிழை விகிதம் (Saaras v4).', 'character error rate of the speech-to-text (Saaras v4) against what each speaker read out.')) + '</p><small>' + text(L('குறைந்த பிழை விகிதம் சிறந்தது.', 'Lower is better.')) + '</small></div>' +
+    '<div class="check"><span class="big">' + e.correct + '/' + e.recordings + '</span><p>' + text(L('சரியான படத்துடன் பொருந்திய பதில்கள் (Sarvam-105B).', 'answers matched to the right picture (Sarvam-105B, with the keyword fallback).')) + '</p><small>' + pct(e.no_suggestion_rate) + text(L(' பதில்களுக்கு பரிந்துரை இல்லை. மாணவர் படத்தைத் தேர்ந்தெடுக்கலாம்.', ' got no suggestion, so the student just taps.')) + '</small></div>' +
+    '<div class="check"><span class="big">' + fmtMs(tot.p50) + '</span><p>' + text(L('பேச்சுக்குப் பிறகு பரிந்துரை கிடைக்க எடுத்த நடு நேரம்; 90ஆம் சதவீத நேரம் ', 'median time from the end of speaking to the suggestion; 90th percentile ')) + fmtMs(tot.p90) + '.</p><small>' + text(L('இணைய நேரமும் இந்த அளவீட்டில் அடங்கும்.', 'Measured from the client, including the network.')) + '</small></div>' +
+    '<div class="check"><span class="big">₹' + (e.cost_per_conversation_inr == null ? '–' : e.cost_per_conversation_inr.toFixed(2)) + '</span><p>' + text(L('மூன்று குரல் பதில்களுக்கான மதிப்பிடப்பட்ட செலவு, வரிக்கு முன்.', 'estimated cost of one Discover conversation (3 spoken answers), before GST.')) + '</p><small>' + (S.lang === 'en' ? esc(e.cost_basis || '') : '') + '</small></div>' +
     '</div>';
 }
 function panelChecks(){
   var t = lastChecks() || runChecks();
-  return '<h2>Checks</h2><p class="note">These run on this device each time the app opens. Nothing here is typed in by hand.</p><div class="checks">' +
-    '<div class="check"><span class="big ' + (t.passed === t.total ? '' : 'bad') + '" id="ckRules">' + t.passed + '/' + t.total + '</span><p>rule tests pass. Each case was written from the scheme criteria in the linked sources.</p><small>' + t.schemes + ' schemes, ' + t.rules + ' rule checks, each with a source and check date.</small></div>' +
-    '<div class="check"><span class="big ' + (t.changed ? 'bad' : '') + '">' + t.changed + '</span><p>of ' + t.N.toLocaleString('en-IN') + ' random students got different paths when only their gender was flipped.</p><small>Path matching never reads gender. This test fails if anyone adds it.</small></div>' +
-    '<div class="check"><span class="big">' + (t.ms < 1000 ? Math.round(t.ms) + ' ms' : (t.ms / 1000).toFixed(1) + ' s') + '</span><p>to check all ' + t.schemes + ' schemes for ' + t.M.toLocaleString('en-IN') + ' random students on this device.</p><small>About ' + (t.perMs * 1000).toFixed(0) + ' microseconds per student, with no server.</small></div>' +
-    '<div class="check"><span class="big">' + t.calls + '</span><p>network calls during a full student flow: discover, paths, plan and eligibility.</p><small>Turn on airplane mode, or go offline in DevTools: it keeps working.</small></div>' +
-    '<div class="check"><span class="big">' + (t.kb == null ? '–' : t.kb + ' KB') + '</span><p>for the whole app kept on the phone for offline use: rules, ' + t.paths + ' paths, both languages, the Tamil voice clips and these tests.</p><small>' + (t.kb == null ? 'Measured once the app is installed for offline use.' : 'The total the service worker stores.') + '</small></div>' +
-    '</div>' + speechChecks() + '<button class="btn quiet" data-act="rerun">Run the checks again</button>' +
-    '<details class="group"><summary>See all ' + t.total + ' rule tests</summary><div class="tbl-wrap cases"><table><thead><tr><th>Scheme</th><th>Case</th><th>Expected</th><th>Got</th><th></th></tr></thead><tbody>' +
-    t.results.map(function(x){ return '<tr><td>' + esc(x.scheme) + '</td><td>' + esc(x.name) + '</td><td>' + x.expect + '</td><td>' + x.got + '</td><td class="' + (x.pass ? 'pass' : 'fail') + '">' + (x.pass ? 'pass' : 'FAIL') + '</td></tr>'; }).join('') +
+  return '<h2>' + text(STR.checks) + '</h2><p class="note">' + text(L('செயலியைத் திறக்கும்போது இந்தச் சோதனைகள் சாதனத்தில் இயங்கும்.', 'These run on this device each time the app opens. Nothing here is typed in by hand.')) + '</p><div class="checks">' +
+    '<div class="check"><span class="big ' + (t.passed === t.total ? '' : 'bad') + '" id="ckRules">' + t.passed + '/' + t.total + '</span><p>' + text(L('விதிச் சோதனைகள் வெற்றி. ஒவ்வொரு சோதனையும் திட்டத்தின் அதிகாரப்பூர்வ விதிகளைப் பின்பற்றுகிறது.', 'rule tests pass. Each case was written from the scheme criteria in the linked sources.')) + '</p><small>' + t.schemes + ' schemes, ' + t.rules + ' rule checks, each with a source and check date.</small></div>' +
+    '<div class="check"><span class="big ' + (t.changed ? 'bad' : '') + '">' + t.changed + '</span><p>' + text(L(t.N.toLocaleString('en-IN') + ' மாதிரி மாணவர்களில் பாலினத்தை மட்டும் மாற்றியபோது பாதைகள் மாறியவர்கள்.', 'of ' + t.N.toLocaleString('en-IN') + ' random students got different paths when only their gender was flipped.')) + '</p><small>' + text(L('பாதையைப் பரிந்துரைக்க பாலினம் பயன்படுத்தப்படாது.', 'Path matching never reads gender. This test fails if anyone adds it.')) + '</small></div>' +
+    '<div class="check"><span class="big">' + (t.ms < 1000 ? Math.round(t.ms) + ' ms' : (t.ms / 1000).toFixed(1) + ' s') + '</span><p>' + text(L(t.M.toLocaleString('en-IN') + ' மாதிரி மாணவர்களுக்கு ' + t.schemes + ' திட்டங்களைச் சாதனத்தில் சரிபார்க்க எடுத்த நேரம்.', 'to check all ' + t.schemes + ' schemes for ' + t.M.toLocaleString('en-IN') + ' random students on this device.')) + '</p><small>' + text(L('மாணவர் ஒருவருக்கு சுமார் ' + (t.perMs * 1000).toFixed(0) + ' மைக்ரோவிநாடிகள்.', 'About ' + (t.perMs * 1000).toFixed(0) + ' microseconds per student, with no server.')) + '</small></div>' +
+    '<div class="check"><span class="big">' + t.calls + '</span><p>' + text(L('மாணவர் செயலியின் பகுதிகளுக்குத் தேவையான இணையக் கோரிக்கைகள்.', 'network calls during a full student flow: discover, paths, plan and eligibility.')) + '</p><small>' + text(L('விமானப் பயன்முறையிலும் செயலி இயங்கும்.', 'Turn on airplane mode, or go offline in DevTools: it keeps working.')) + '</small></div>' +
+    '<div class="check"><span class="big">' + (t.kb == null ? '–' : t.kb + ' KB') + '</span><p>' + text(L('செயலியை இணையமின்றிப் பயன்படுத்த சாதனத்தில் சேமித்தவை: விதிகள், ', 'for the whole app kept on the phone for offline use: rules, ')) + t.paths + text(L(' பாதைகள், இரு மொழிகள், தமிழ்க் குரல்கள் மற்றும் சோதனைகள்.', ' paths, both languages, the Tamil voice clips and these tests.')) + '</p><small>' + (localized(t.kb == null ? L('இணையமின்றிப் பயன்படுத்த நிறுவிய பின் அளவிடப்படும்.', 'Measured once the app is installed for offline use.') : L('சாதனத்தில் சேமித்த மொத்த அளவு.', 'The total the service worker stores.'))) + '</small></div>' +
+    '</div>' + speechChecks() + '<button class="btn quiet" data-act="rerun">' + text(L('மீண்டும் சோதி', 'Run the checks again')) + '</button>' +
+    '<details class="group"><summary>' + text(L(t.total + ' விதிச் சோதனைகளைப் பார்', 'See all ' + t.total + ' rule tests')) + '</summary><div class="tbl-wrap cases"><table><thead><tr><th>' + text(L('திட்டம்', 'Scheme')) + '</th><th>' + text(L('சோதனை', 'Case')) + '</th><th>' + text(L('எதிர்பார்த்தது', 'Expected')) + '</th><th>' + text(L('கிடைத்தது', 'Got')) + '</th><th></th></tr></thead><tbody>' +
+    t.results.map(function(x, i){
+      var scheme = SCHEMES.find(function(s){ return s.name.en === x.scheme; });
+      return '<tr><td>' + (scheme ? text(scheme.name) : esc(x.scheme)) + '</td><td>' + (S.lang === 'ta' ? i + 1 : esc(x.name)) +
+        '</td><td>' + (S.lang === 'ta' ? text(STATUS[x.expect].label) : esc(x.expect)) +
+        '</td><td>' + (S.lang === 'ta' ? text(STATUS[x.got].label) : esc(x.got)) +
+        '</td><td class="' + (x.pass ? 'pass' : 'fail') + '">' + text(x.pass ? L('வெற்றி','pass') : L('தோல்வி','FAIL')) + '</td></tr>';
+    }).join('') +
     '</tbody></table></div></details>';
 }
 
 /* ---------------- render ---------------- */
-function renderTop(){ var s = document.getElementById('phStatus'); if (s) s.innerHTML = statusLine(); }
 function render(){
   // keep what a student is typing on the register screen if the screen redraws (for example when the network comes back)
   if (S.reg && S.reg.step === 'roll') { var tr = document.getElementById('regRoll'), tn = document.getElementById('regName'); if (tr) S.reg.roll = tr.value; if (tn) S.reg.name = tn.value; }
-  var root = document.getElementById('root');
-  root.classList.toggle('lang-en', S.lang === 'en'); root.classList.toggle('lang-ta', S.lang === 'ta');
-  document.documentElement.lang = S.lang === 'en' ? 'en' : 'ta';
+  document.documentElement.lang = S.lang;
+  document.getElementById('studentApp').setAttribute('aria-label', localized(L('மாணவர் செயலி','Student app')));
+  document.getElementById('desktopPanel').setAttribute('aria-label', localized(L('விதிகளும் சோதனைகளும்','How it decides and checks')));
+  document.getElementById('desktopReset').textContent = localized(STR.resetDemo);
   document.getElementById('phTop').innerHTML = phTop();
-  var body = { lock:scrLock, discover:scrDiscover, details:scrDetails, skills:scrSkills, paths:scrPaths, plan:scrPlan, support:scrSupport, checks:scrChecks }[S.screen]();
+  var body = { lock:scrLock, discover:scrDiscover, details:scrDetails, skills:scrSkills, paths:scrPaths, plan:scrPlan, support:scrSupport, profile:scrProfile, checks:scrChecks }[S.screen]();
   var b = document.getElementById('phBody'); b.innerHTML = body;
-  if (S.screen === 'discover') {
-    b.scrollTop = b.scrollHeight;
-    var cq = document.getElementById('curQ');
-    if (narrow() && cq && qIndex() > 0) cq.scrollIntoView({ block:'start' });
-  }
-  var nav = document.getElementById('phNav'); nav.hidden = S.screen === 'lock'; nav.innerHTML = S.screen === 'lock' ? '' : phNav();
-  var sheet = document.getElementById('sheet'), typed = document.getElementById('passcode');
-  var keep = typed ? typed.value : null;
-  sheet.innerHTML = S.sheet === 'settings' ? sheetSettings() : S.sheet === 'shared' ? sheetShared() : S.sheet ? sheetReady(S.sheet) : '';
-  if (keep != null && document.getElementById('passcode')) document.getElementById('passcode').value = keep;
-  var tabs = [['rules','How it decides'], ['checks','Checks']];
-  document.getElementById('tabs').innerHTML = tabs.map(function(t){ return '<button role="tab" data-act="panel" data-id="' + t[0] + '" aria-selected="' + (S.panel === t[0]) + '">' + t[1] + '</button>'; }).join('') +
-    '<a class="tlink" href="/teacher/" target="_blank" rel="noopener">Open the live teacher dashboard</a>';
+  var nav = document.getElementById('phNav'); nav.setAttribute('aria-label', localized(L('செயலியின் பகுதிகள்','App sections'))); nav.hidden = S.screen === 'lock'; nav.innerHTML = S.screen === 'lock' ? '' : phNav();
+  var tabs = [['rules',L('விதிகள் எப்படி செயல்படுகின்றன','How it decides')], ['checks',STR.checks]];
+  document.getElementById('tabs').innerHTML = tabs.map(function(t){ return '<button role="tab" data-act="panel" data-id="' + t[0] + '" aria-selected="' + (S.panel === t[0]) + '">' + text(t[1]) + '</button>'; }).join('') +
+    '<a class="tlink" href="/teacher/" target="_blank" rel="noopener">' + text(L('ஆசிரியர் பலகையைத் திற','Open the live teacher dashboard')) + '</a>';
   document.getElementById('pbody').innerHTML = { rules:panelRules, checks:panelChecks }[S.panel]();
+  renderSheet();
   saveStudent();
   queueProgress();
 }
+var shownSheet = null, shownSheetMarkup = '', sheetOpener = null;
+function actionSelector(el){
+  if (el.id) return '#' + CSS.escape(el.id);
+  if (!el.dataset.act) return null;
+  return ['act', 'id', 'v'].filter(function(key){ return el.dataset[key]; }).map(function(key){
+    return '[data-' + key + '=' + CSS.escape(el.dataset[key]) + ']';
+  }).join('');
+}
+function renderSheet(){
+  var host = document.getElementById('sheet');
+  var markup = S.sheet === 'settings' ? sheetSettings() : S.sheet ? sheetReady(S.sheet) : '';
+  if (shownSheet === S.sheet && shownSheetMarkup === markup) return;
+  var opening = S.sheet !== shownSheet, active = document.activeElement;
+  var focus = !opening && host.contains(active) ? actionSelector(active) : null;
+  var typed = document.getElementById('passcode'), value = typed && typed.value;
+  host.innerHTML = markup;
+  document.querySelectorAll('.topbar,.panel,#phTop,#phBody,#phNav').forEach(function(el){ el.inert = !!S.sheet; });
+  if (S.sheet) {
+    var dialog = host.querySelector('.sheet');
+    if (opening) host.firstElementChild.classList.add('sheet-enter');
+    if (value != null && document.getElementById('passcode')) document.getElementById('passcode').value = value;
+    ((focus && dialog.querySelector(focus)) || dialog).focus({ preventScroll:true });
+  } else if (sheetOpener) {
+    var opener = document.querySelector(sheetOpener);
+    if (opener) opener.focus({ preventScroll:true });
+    sheetOpener = null;
+  }
+  shownSheet = S.sheet;
+  shownSheetMarkup = markup;
+}
+document.addEventListener('keydown', function(ev){
+  if (!S.sheet) return;
+  if (ev.key === 'Escape') {
+    ev.preventDefault();
+    S.sheet = null; render();
+  } else if (ev.key === 'Tab') {
+    var dialog = document.querySelector('.sheet');
+    var controls = dialog.querySelectorAll('button:not([disabled]),input:not([disabled]),a[href]');
+    var first = controls[0], last = controls[controls.length - 1], active = document.activeElement;
+    if ((ev.shiftKey && (active === first || active === dialog)) || (!ev.shiftKey && active === last)) {
+      ev.preventDefault();
+      (ev.shiftKey ? last : first).focus();
+    }
+  }
+});
 function scrollTop(){ var b = document.getElementById('phBody'); b.scrollTop = 0; if (narrow()) window.scrollTo(0, 0); }
-function go(screen){ S.screen = screen; render(); if (screen !== 'discover') scrollTop(); }
+function go(screen){ S.screen = screen; render(); scrollTop(); }
 // After every change, queue what the teacher may see (progress and one blocker) if it changed. Only Kavya's roll syncs in this demo.
 function queueProgress(){
   var roll = rollOf(S.who);
@@ -554,7 +682,9 @@ function finishRecording(){
 
 /* ---------------- profiles on this phone ---------------- */
 function openProfile(who){
-  var rec = who === 'kavya' ? null : joinedStudent(who);
+  var rec = who === 'kavya' ? null : familyStudents(S.family).find(function(student){ return student.roll === who; });
+  var photoId = who === 'kavya' ? DEMO_PHOTO_ID : rec && rec.photoId;
+  S.photoSession = { id:photoId, photo:photoId ? recall(PHOTO_PREFIX + photoId) : null, request:0 };
   S.user = who === 'kavya' ? 'Kavya' : (rec && rec.name) || 'Roll ' + who.slice(4);
   S.greet = who === 'kavya' ? L('காவ்யா', 'Kavya') : rec && rec.name ? L(rec.name, rec.name) : null;
   S.answers = {}; S.profile = blankProfile(); S.path = null; S.plan = null; S.done = {}; S.detailsDone = false; S.pin = []; S.reg = null; resetVoice();
@@ -632,13 +762,19 @@ document.addEventListener('click', function(ev){
     }
     render(); return;
   }
-  if (a === 'lock') { cancelRecording(); stopClips(); resetVoice(); S.screen = 'lock'; S.who = null; S.user = null; S.greet = null; S.reg = null; S.pin = []; S.sheet = null; render(); return; }
-  if (a === 'lang') { S.lang = S.lang === 'en' ? 'bi' : 'en'; store('op.lang', S.lang); render(); return; }
-  if (a === 'setlang') { S.lang = el.dataset.v; store('op.lang', S.lang); render(); return; }
+  if (a === 'lock') { cancelRecording(); stopClips(); resetVoice(); S.screen = 'lock'; S.who = null; S.user = null; S.greet = null; S.photoSession = null; S.reg = null; S.pin = []; S.sheet = null; render(); return; }
+  if (a === 'pick-photo') { document.getElementById('profilePhoto').click(); return; }
+  if (a === 'remove-photo') {
+    S.photoSession.request++;
+    if (setProfilePhoto(S.photoSession, null)) updateProfilePhotoView(L('படம் நீக்கப்பட்டது.', 'Photo removed.'), 'pick-photo');
+    return;
+  }
+  if (a === 'lang') { S.lang = S.lang === 'en' ? 'ta' : 'en'; store('op.lang', S.lang); render(); return; }
+  if (a === 'setlang') { S.lang = el.dataset.v === 'en' ? 'en' : 'ta'; store('op.lang', S.lang); render(); return; }
   if (a === 'ans') { answer(el.dataset.q, el.dataset.o); return; }
   if (a === 'say') { if (!playClips(['q_' + QUESTIONS[+el.dataset.q].id])) toast(STR.noAudio); return; }
   if (a === 'speak') { onSpeak(el.dataset.q); return; }
-  if (a === 'sample-answers') { S.answers = clone(KAVYA.answers); resetVoice(); stopClips(); render(); return; }
+  if (a === 'sample-answers') { S.answers = clone(KAVYA.answers); resetVoice(); stopClips(); render(); scrollTop(); return; }
   if (a === 'sample-profile') { S.profile = clone(KAVYA.profile); if (S.path) S.plan = makePlan(currentPath(), S.profile, evaluateAll(S.profile, currentPath())); render(); return; }
   if (a === 'set') {
     var v = JSON.parse(el.dataset.v), k = el.dataset.k;
@@ -652,11 +788,11 @@ document.addEventListener('click', function(ev){
   if (a === 'story') { var id = el.dataset.id; S.story = S.story === id ? null : id; render(); if (S.story) { if (!playClips(['path_' + id, 'story_' + id])) toast(STR.noAudio); } else stopClips(); return; }
   if (a === 'choose') { choosePath(el.dataset.id); return; }
   if (a === 'reroute') { reroute(); return; }
-  if (a === 'ready') { S.sheet = el.dataset.id; render(); return; }
-  if (a === 'settings') { S.sheet = 'settings'; render(); return; }
-  if (a === 'open-shared') { S.sheet = 'shared'; render(); return; }
+  if (a === 'ready') { sheetOpener = actionSelector(el); S.sheet = el.dataset.id; render(); return; }
+  if (a === 'settings') { sheetOpener = actionSelector(el); S.sheet = 'settings'; render(); return; }
+  if (a === 'toggle-theme') { window.openPathAppearance.toggle(); return; }
   if (a === 'save-passcode') { var inp = document.getElementById('passcode'); store('op.passcode', inp && inp.value.trim() ? inp.value.trim() : null); toast(STR.saved); return; }
-  if (a === 'open-checks') { S.sheet = null; if (narrow()) { S.prevScreen = S.screen === 'checks' ? S.prevScreen : S.screen; go('checks'); } else { S.panel = 'checks'; render(); } return; }
+  if (a === 'open-checks') { sheetOpener = null; S.sheet = null; if (narrow()) { S.prevScreen = S.screen === 'checks' ? S.prevScreen : S.screen; go('checks'); } else { S.panel = 'checks'; render(); } return; }
   if (a === 'checks-back') { go(S.prevScreen || 'lock'); return; }
   if (a === 'close-sheet') { S.sheet = null; render(); return; }
   if (a === 'panel') { S.panel = el.dataset.id; render(); return; }
@@ -680,7 +816,7 @@ document.addEventListener('click', function(ev){
 // Clears this phone's demo data: every profile's progress, students who joined here, and the sync queue. Settings stay.
 function resetLocal(){
   cancelRecording(); stopClips(); resetVoice();
-  try { Object.keys(localStorage).forEach(function(k){ if (k.indexOf('op.state.') === 0) localStorage.removeItem(k); }); } catch (e) {}
+  try { Object.keys(localStorage).forEach(function(k){ if (k.startsWith('op.state.') || k.startsWith(PHOTO_PREFIX)) localStorage.removeItem(k); }); } catch (e) {}
   store('op.students', null); store('op.families', null); store('op.family', null);
   clearQueue();
   S = freshState(); render();
@@ -688,6 +824,10 @@ function resetLocal(){
 function openFamily(ph){ S.family = ph; store('op.family', ph); S.fam = null; S.who = null; S.reg = null; S.pin = []; render(); }
 document.addEventListener('change', function(ev){
   var el = ev.target; if (el.dataset && el.dataset.act === 'task') { S.done[el.dataset.id] = el.checked; render(); }
+  if (el.id === 'profilePhoto' && el === document.getElementById('profilePhoto') && S.photoSession) {
+    if (el.files[0]) chooseProfilePhoto(el.files[0]);
+    el.value = '';
+  }
 });
 window.addEventListener('online', render);
 window.addEventListener('offline', function(){ if (isRecording()) { cancelRecording(); resetVoice(); } render(); });
@@ -697,14 +837,14 @@ function boot(){
   return loadData().then(function(){
     runChecks();
     render();
-    initSync({ onChange:renderTop, onRemoteReset:function(){
+    initSync({ onRemoteReset:function(){
       resetLocal(); toast(L('ஆசிரியர் டெமோவை மீட்டமைத்தார். இந்த போன் புதிதாகத் தொடங்குகிறது.', 'The teacher reset the demo. This phone starts fresh.'));
     } });
     initAudio();
     fetch('/data/eval_results.json', { cache:'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){ EVAL = j; if (S.panel === 'checks' || S.screen === 'checks') render(); }).catch(function(){});
     registerSW();
   }).catch(function(err){
-    document.getElementById('phBody').innerHTML = '<p class="warn">Could not start: ' + esc(err && err.message || err) + '</p>';
+    document.getElementById('phBody').innerHTML = '<p class="warn">' + text(L('செயலியைத் திறக்க முடியவில்லை: ','Could not start: ')) + esc(err && err.message || err) + '</p>';
   });
 }
 function registerSW(){

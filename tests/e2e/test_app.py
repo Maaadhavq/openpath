@@ -75,7 +75,8 @@ def test_installable_and_offline(page, context, server, shot):
     page.wait_for_function("window.OPENPATH && window.OPENPATH_CHECKS")
     c = page.evaluate("window.OPENPATH_CHECKS")
     assert c["passed"] == 47 and c["networkCallsInFlow"] == 0
-    assert "Offline" in page.inner_text("#phStatus")
+    assert "Offline" not in page.inner_text("#phTop")
+    assert page.evaluate("!navigator.onLine")
     page.wait_for_function("window.OPENPATH_CHECKS.appKB > 0")       # app size = what the service worker stores
     kavya_to_plan(page)
     page.click("[data-act=go][data-s=support]")

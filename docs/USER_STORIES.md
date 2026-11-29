@@ -35,7 +35,7 @@ Status: **Built** means it is in the finale build and a test proves it. **Pilot*
 | # | Story | Acceptance | Status | Proof |
 |---|---|---|---|---|
 | S14 | As Kavya, I want my progress to reach my teacher when I get signal, without doing anything, so that she knows how I'm doing | Updates queue offline and send within seconds of the signal returning, even if it flaps | Built | `test_stress.py::test_flapping_network_ends_consistent` |
-| S15 | As Kavya, I want to see exactly what my teacher sees, so that I can trust the app | Settings → "What your teacher sees" shows my roll number, path, progress, next step kind and blocker, and lists what never leaves the phone | Built | `test_teacher.py::test_phone_shows_what_the_teacher_sees` |
+| S15 | As Kavya, I want my teacher to see my progress while my personal details stay on my phone | The phone shares my roll number, chosen path, plan progress, next step kind and one blocker | Built | `test_teacher.py::test_phone_shares_only_student_progress` |
 | S16 | As Kavya, I want my community, income and documents never sent anywhere, so that sharing my progress doesn't expose my family | The server refuses any sync with other fields | Built | `server/tests/test_sync.py::test_sync_rejects_personal_fields` |
 
 ## Teacher: see the class

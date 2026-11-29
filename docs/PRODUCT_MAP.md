@@ -36,8 +36,8 @@
   │ Plan: 4 weeks, re-route         │            │   detail drawer per student      │
   │ Support: 11 schemes by rules    │            │ Actions: one card per blocker,   │
   │ Get ready to apply              │            │   parent message, print view     │
-  │ Settings: language, what my     │            │ Ask OpenPath: class, documents,  │
-  │   teacher sees, checks          │            │   schemes; never eligibility     │
+  │ Settings: language and checks   │            │ Ask OpenPath: class, documents,  │
+  │                                  │            │   schemes; never eligibility     │
   └───────────────┬─────────────────┘            └────────────────┬─────────────────┘
      offline queue │ sync: roll, path, progress,           polls    │ every 3 s
                    │ next step kind, one blocker                    │
@@ -89,7 +89,7 @@
 | Phone | Paths never use gender | Kavya | phone | Built | Checks tab: 0 of 1,000 swaps |
 | Phone | 11 schemes by tested rules, missing documents | Kavya | phone | Built | Checks tab: 47/47 rule tests |
 | Phone | Offline queue, fast resend | Kavya | shared | Built | `test_stress.py::test_flapping_network_ends_consistent` |
-| Phone | "What my teacher sees" | Kavya | shared | Built | `test_teacher.py::test_phone_shows_what_the_teacher_sees` |
+| Phone → teacher | Progress sharing | Kavya | shared | Built | `test_teacher.py::test_phone_shares_only_student_progress` |
 | Teacher | Class code sign-in | Ms Selvi | — | Built | `server/tests/test_teacher.py` |
 | Teacher | Overview: figures, this week, live feed, paths, coming up | Ms Selvi | shared | Built | `test_teacher.py::test_overview_drawer_actions_after_kavya_syncs` |
 | Teacher | Students: search, filters, drawer | Ms Selvi | shared | Built | same |

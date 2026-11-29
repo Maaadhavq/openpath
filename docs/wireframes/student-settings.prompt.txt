@@ -1,0 +1,6 @@
+Low-fidelity OpenPath wireframe board, three equally sized portrait panels side by side. Use the three supplied app captures as layout references in order. Legible outside captions: "Settings", "Privacy", "Checks". Settings is a compact sheet with a Tamil-only heading "அமைப்புகள்", label "மொழி", and exactly two language controls: "தமிழ்" selected by default in peacock, "English" unselected. These are separate modes. Do not reproduce the combined-language control in the reference. Except for the "English" language option, any text inside this Tamil-mode panel must be Tamil or omitted. The other two panels may show the English mode: Privacy has "What your teacher sees" and short rows for roll, path, progress and one blocker, plus Close. Checks has a Back action, "Checks", and three compact results: "47/47 Rule tests", "0 Gender changes", "0 Network calls". Put a simple labeled Discover, Paths, Plan, Support bottom bar on the Checks screen only. Flat white and mist surfaces, restrained peacock, simple sans-serif, generous spacing, no mockup phone frames, descriptions, shadows or badges.
+
+Source images (ordered, local PWA captures):
+C:\Users\rohit\AppData\Local\Temp\openpath-reference\mobile-settings.png
+C:\Users\rohit\AppData\Local\Temp\openpath-reference\mobile-privacy.png
+C:\Users\rohit\AppData\Local\Temp\openpath-reference\mobile-checks.png

@@ -78,8 +78,7 @@ def test_offline_disables_speak(page, context, server):
     open_app(page, server)
     unlock_kavya(page)
     context.set_offline(True)
-    page.wait_for_function("document.getElementById('phStatus').innerText.includes('Offline')")
-    assert page.get_attribute("[data-act=speak][data-q=home]", "aria-disabled") == "true"
+    page.wait_for_selector("[data-act=speak][data-q=home][aria-disabled=true]")
     assert "Voice needs a signal. Tap a picture." in page.inner_text("#phBody")
     page.click("[data-act=ans][data-o=accounts]")
     assert page.evaluate("window.OPENPATH.S().answers.home") == "accounts"

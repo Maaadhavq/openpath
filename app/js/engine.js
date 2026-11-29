@@ -232,14 +232,41 @@ export function makePlan(path, p, evals){
   else add(3, L('பெற்றோர், ஆசிரியருடன் பேசி விண்ணப்பிக்கும் கல்லூரிகளைத் தேர்வு செய்','Choose the colleges to apply to, with your parents and teacher'));
   return weeks;
 }
+export function upcomingDates(path, p){
+  var cls = p.cls || 10, dates = [];
+  var expected = L('எதிர்பார்ப்பு','Expected');
+  var usual = L('வழக்கமாக','Usually');
+  var may = L('மே','May'), mayJune = L('மே–ஜூன்','May–June');
+  var class10Results = L('10ஆம் வகுப்பு முடிவுகளுக்குப் பின்','After Class 10 results');
+  if (cls === 10) dates.push({
+    month:L('மார்ச்–ஏப்ரல்','Mar–Apr'), year:2027, certainty:expected,
+    title:L('10ஆம் வகுப்புப் பொதுத் தேர்வு','Class 10 public exam'),
+    text:L('10ஆம் வகுப்புப் பொதுத் தேர்வு: மார்ச்–ஏப்ரல் 2027 (எதிர்பார்ப்பு)','Class 10 public exam: March to April 2027 (expected)')
+  });
+  if (cls <= 10 && path.after === 10) dates.push({
+    month:mayJune, certainty:usual, note:class10Results,
+    title:L('அரசு ITI அல்லது பாலிடெக்னிக்கில் விண்ணப்பி','Apply to a Government ITI or polytechnic'),
+    text:L('10ஆம் வகுப்பு முடிவுகளுக்குப் பின் அரசு ITI / பாலிடெக்னிக்கில் விண்ணப்பி (வழக்கமாக மே–ஜூன்)','Apply to a Government ITI or polytechnic after Class 10 results (usually May to June)')
+  });
+  else if (cls <= 10) dates.push({
+    month:may, certainty:usual, note:class10Results,
+    title:L('11ஆம் வகுப்புப் பிரிவைத் தேர்வு செய்','Choose your Class 11 group'),
+    text:L('10ஆம் வகுப்பு முடிவுகளுக்குப் பின் 11ஆம் வகுப்புப் பிரிவைத் தேர்வு செய் (வழக்கமாக மே)','Choose your Class 11 group after Class 10 results (usually May)')
+  });
+  else if (cls <= 12) dates.push({
+    month:mayJune, certainty:usual, note:L('12ஆம் வகுப்பு முடிவுகளுக்குப் பின்','After Class 12 results'),
+    title:L('படிப்புக்கு விண்ணப்பி','Apply for your course'),
+    text:L('+2 முடிவுகளுக்குப் பின் விண்ணப்பி (வழக்கமாக மே–ஜூன்)','Apply after Class 12 results (usually May to June)')
+  });
+  else dates.push({
+    month:L('தேதி இல்லை','No date'), note:L('விண்ணப்பம் திறக்கும்போது நினைவூட்டல் வரும்','A reminder appears when applications open'),
+    title:L('உதவித்தொகை விண்ணப்பம்','Scholarship applications'),
+    text:L('உதவித்தொகை விண்ணப்பம் திறந்ததும் நினைவூட்டல் வரும்','You get a reminder when scholarship applications open')
+  });
+  return dates;
+}
 export function nextDecision(path, p){
-  var cls = p.cls || 10, out = [];
-  if (cls === 10) out.push(L('10ஆம் வகுப்புப் பொதுத் தேர்வு: மார்ச்–ஏப்ரல் 2027 (எதிர்பார்ப்பு)','Class 10 public exam: March to April 2027 (expected)'));
-  if (cls <= 10 && path.after === 10) out.push(L('10ஆம் வகுப்பு முடிவுகளுக்குப் பின் அரசு ITI / பாலிடெக்னிக்கில் விண்ணப்பி (வழக்கமாக மே–ஜூன்)','Apply to a Government ITI or polytechnic after Class 10 results (usually May to June)'));
-  else if (cls <= 10) out.push(L('10ஆம் வகுப்பு முடிவுகளுக்குப் பின் 11ஆம் வகுப்புப் பிரிவைத் தேர்வு செய் (வழக்கமாக மே)','Choose your Class 11 group after Class 10 results (usually May)'));
-  else if (cls <= 12) out.push(L('+2 முடிவுகளுக்குப் பின் விண்ணப்பி (வழக்கமாக மே–ஜூன்)','Apply after Class 12 results (usually May to June)'));
-  else out.push(L('உதவித்தொகை விண்ணப்பம் திறந்ததும் நினைவூட்டல் வரும்','You get a reminder when scholarship applications open'));
-  return out;
+  return upcomingDates(path, p).map(function(date){ return date.text; });
 }
 
 /* ---------------- class 10-B (sample data; the server seeds the same rows) ---------------- */

@@ -105,7 +105,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/health")
     def health():
         return {"ok": True, "version": VERSION, "fake": settings.fake_sarvam,
-                "passcode_set": bool(settings.demo_passcode), "teacher_code_set": bool(teacher_code), "reset_at": store.reset_at,
+                "passcode_set": bool(settings.demo_passcode), "teacher_code_set": bool(teacher_code),
+                "sarvam_key_set": bool(settings.sarvam_api_key), "reset_at": store.reset_at,   # yes/no only, never the key
                 "models": {"stt": settings.stt_model, "llm": settings.llm_model, "tts": settings.tts_model}}
 
     @app.post("/api/talk")
@@ -152,7 +153,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             res = await talk.run_talk(client, settings, wav, qid, use_keyterms=settings.stt_keyterms)
         except talk.STTFailed as e:
-            log.warning("talk stt_failed q=%s bytes=%d seconds=%.1f kind=%s", qid, len(wav), seconds, e.kind)
+            log.warning("talk stt_failed q=%s bytes=%d seconds=%.1f kind=%s status=%s", qid, len(wav), seconds, e.kind, e.status or "-")
             return error(502, "stt_failed", fallback="tap")
         finally:
             if own:

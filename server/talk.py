@@ -129,9 +129,10 @@ def fake_result(settings: Settings, question_id: str) -> dict:
 
 
 class STTFailed(Exception):
-    def __init__(self, kind: str):
+    def __init__(self, kind: str, status: int | None = None):
         super().__init__(kind)
         self.kind = kind
+        self.status = status      # Sarvam's HTTP status, logged so a bad key (401/403) and a bad request (400/422) look different
 
 
 async def run_talk(client: httpx.AsyncClient, settings: Settings, wav: bytes, question_id: str, use_keyterms: bool = False) -> dict:
@@ -140,7 +141,7 @@ async def run_talk(client: httpx.AsyncClient, settings: Settings, wav: bytes, qu
     try:
         stt = await sarvam.transcribe(client, settings, wav, keyterms_for(q) if use_keyterms else None)
     except sarvam.SarvamError as e:
-        raise STTFailed(e.kind) from e
+        raise STTFailed(e.kind, e.status) from e
     t1 = time.perf_counter()
     transcript = stt["transcript"]
     usage, llm_error, suggestion = {}, None, None
@@ -151,6 +152,8 @@ async def run_talk(client: httpx.AsyncClient, settings: Settings, wav: bytes, qu
             suggestion = parse_reply(content, q)
         except (sarvam.SarvamError, InvalidReply) as e:
             llm_error = getattr(e, "kind", None) or type(e).__name__
+            if getattr(e, "status", None):
+                llm_error += f":{e.status}"
             suggestion = keyword_suggestion(q, transcript)
     t2 = time.perf_counter()
     return {"transcript": transcript, "language_code": stt.get("language_code") or "ta-IN", "suggestion": suggestion,

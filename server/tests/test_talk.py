@@ -93,6 +93,14 @@ def test_stt_failure_is_502_with_tap_fallback(client, sarvam):
     assert not chat.called
 
 
+def test_a_rejected_key_is_logged_with_its_status(client, sarvam, caplog):
+    """A bad key (403) must look different in the logs from a server error, so a first real call can be diagnosed."""
+    sarvam.post("/speech-to-text").mock(return_value=httpx.Response(403, json={"error": "invalid key"}))
+    with caplog.at_level("WARNING"):
+        assert talk(client).status_code == 502
+    assert any("stt_failed" in m and "status=403" in m for m in caplog.messages)
+
+
 def test_retry_once_on_429(client, sarvam):
     sarvam.post("/speech-to-text").mock(side_effect=[httpx.Response(429), stt_ok()])
     sarvam.post("/v1/chat/completions").mock(return_value=chat_ok('{"option_id":"accounts","confidence":0.9,"evidence":"கணக்கு"}'))
@@ -179,7 +187,7 @@ def test_fake_mode(fake_client):
 
 
 def test_health(client):
-    assert client.get("/api/health").json() == {"ok": True, "version": "2026-11-28", "fake": False, "passcode_set": True, "teacher_code_set": True, "reset_at": None,
+    assert client.get("/api/health").json() == {"ok": True, "version": "2026-11-28", "fake": False, "passcode_set": True, "teacher_code_set": True, "sarvam_key_set": True, "reset_at": None,
                                                  "models": {"stt": "saaras:v4", "llm": "sarvam-105b", "tts": "bulbul:v4-flash"}}
 
 

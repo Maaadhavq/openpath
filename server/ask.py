@@ -355,7 +355,7 @@ async def answer(client: httpx.AsyncClient | None, settings: Settings, question:
     try:
         content, usage = await sarvam.chat(client, settings, messages, max_tokens=700, timeout=12.0, json_mode=False)
     except sarvam.SarvamError as e:
-        log.warning("ask source=none llm_error=%s ms=%d", e.kind, (time.perf_counter() - t0) * 1000)
+        log.warning("ask source=none llm_error=%s status=%s ms=%d", e.kind, e.status or "-", (time.perf_counter() - t0) * 1000)
         return fallback
     content = re.sub(r"<think>.*?</think>", "", content or "", flags=re.S).strip()
     if not content:

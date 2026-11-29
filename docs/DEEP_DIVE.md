@@ -208,6 +208,97 @@ The colours are Kanchipuram silk, named the way weavers name them: peacock blue 
   - NAPS apprenticeships and ITI seats
   - a Flutter app for 1 GB phones
 
+## A13. How each output is decided (with Kavya's real numbers)
+
+Everything here runs on the phone, from fixed data and rules in the app (`questions.json`, `paths.json`, `engine.js`). **No AI is involved in any of these outputs.** The numbers come from running the real engine on Kavya's profile (29 Nov).
+
+**1. Skills: added up from her three answers.** Each answer option carries skill points, set by the team in `questions.json`.
+
+| Her answer | Skill points |
+|---|---|
+| Home: Writing the accounts | numbers +2, people +1 |
+| School: Science | science +2 |
+| How she works: Helping people | care +2, people +1 |
+| **Kavya's skills** | **numbers 2, people 2, science 2, care 2** |
+
+**2. Paths: a score, then three fairness rules.** Each of the 14 paths has skill weights (`paths.json`). A path's score is the sum of (path weight × her skill points).
+
+| Path | Weights | Score |
+|---|---|---|
+| Nurse (usual career) | care 3, science 2, people 1 | 3×2 + 2×2 + 1×2 = **12** |
+| Lab technician | science 3, care 1, numbers 1 | **10** |
+| Teacher (usual career) | people 3, care 2 | **10** |
+| Accounts assistant | numbers 3, people 1, computers 1 | **8** |
+| Pharmacist | science 3, care 1 | 8 |
+| Engineer (usual career) | numbers 2, science 2, computers 1 | 8 |
+| Agriculture field assistant | outdoors 3, science 2 | 4 |
+
+Three rules then pick three paths, one at a time:
+1. **At most one "usual" career** (nurse, teacher, engineer), so she sees new options. Nurse (12) is picked; Teacher scores 10 but is skipped.
+2. **Variety:** a path whose main skill is already shown loses 2 points. Lab technician (science) is picked at 10. Then Accounts (numbers, 8) beats Pharmacist (science again: 8 − 2 = 6).
+3. **At least one non-degree path** (ITI or diploma). This is already met: nurse and lab technician are diplomas.
+
+**The wildcard** is the best-scoring path left that isn't a usual career and uses a main skill she hasn't been shown: Agriculture field assistant (outdoors, 4).
+
+**Result:** Nurse, Lab technician and Accounts assistant, plus the wildcard Agriculture field assistant. **Gender is never read:** the same answers as a boy give exactly the same four paths.
+
+**3. Scholarships: 26 checks from the official criteria, then one status.** Each check answers yes, no, don't know yet, likely, "later if she stays on track", or "depends on the course". The status is the first of these that applies:
+1. A check fails, or the scheme's class window has passed → **Not for you**
+2. A detail is unanswered or "not sure" → **Needs an answer**
+3. It depends on the course she picks → **Depends on course**
+4. It applies at a later stage, or she must stay on track → **Eligible later**
+5. A check is only "likely" → **Likely eligible**
+6. Everything passes now → **Eligible now**
+
+Income is asked in bands, and the top of her band is compared with the limit, so ₹1–2.5 lakh counts as "up to ₹2.5 lakh".
+
+Kavya (girl, Class 10, government school since Class 6, Tamil medium, MBC, ₹1–2.5 lakh, first graduate), with Lab technician chosen:
+
+| Scheme | Why | Status |
+|---|---|---|
+| Pudhumai Penn | Girl ✓. Government school since Class 6, but only if she stays till Class 12. It pays during higher study. | **Eligible later** |
+| PM YASASVI pre-matric | MBC gives "likely": BC/MBC must also be on the central OBC list, so she's asked to confirm. Income ✓, government school ✓, Class 9–10 now ✓. | **Likely eligible** |
+| PM YASASVI post-matric | The same checks, but it starts in Class 11 | **Eligible later** |
+| 7.5% quota, First graduate, CSSS, AICTE Pragati | These need engineering or medicine, engineering, a degree, or an AICTE technical course; DMLT is none of these | **Not for you** (with no path chosen: **Depends on course**) |
+| Tamil Pudhalvan | For boys | **Not for you** |
+| SC and ST scholarships | Community | **Not for you** |
+
+Gender does change schemes, because the government's own criteria use it. As a boy, Pudhumai Penn and Pragati become Not for you, and Tamil Pudhalvan becomes Eligible later. Paths never change.
+
+**Missing documents:** each scheme lists its documents. For the schemes she can get (now, likely or later), the documents she doesn't have are collected and ordered bank → income → community → Aadhaar. For Kavya: **bank account, then income certificate.**
+
+**4. The 4-week plan: a fixed recipe** built from the chosen path and her missing documents.
+- **Week 1:** a DIKSHA lesson about the work, and two more stories.
+- **Week 2:** the path's subject for 20 minutes a day, and the first two missing documents.
+- **Week 3:** any further documents, and the path's visit.
+- **Week 4:** the decision. For a Class 10 student on a path after Class 12, it's the Class 11 group. For a path after Class 10, it's the list of ITIs or polytechnics. Otherwise it's the colleges.
+
+Kavya with Lab technician gets **7 steps**:
+1. a DIKSHA lesson
+2. two more stories
+3. science practice
+4. a bank account
+5. an income certificate
+6. a visit to a government hospital lab
+7. deciding on the Biology group in Class 11
+
+A missed step moves to the next week.
+
+**5. What the teacher sees:** worked out on the server from the shared fields only.
+- **Blocker:** the first missing document (Kavya: bank account), or "no path yet".
+- **Status** (first match):
+  - no path → Not started
+  - all steps done → Plan done
+  - no update for 7+ days → No update
+  - a document blocker → Needs help
+  - otherwise → On track
+- **Actions:** students grouped by blocker, with fixed guidance (where to go, what to bring) and a parent message.
+- **Ask OpenPath:** keyword rules compute answers from the same fields. Only free text goes to Sarvam-105B, with roll numbers instead of names, and never about eligibility.
+
+**6. Voice: the only AI output a student sees.** The AI gets the question, its options (labels and keywords) and her transcript, with six worked examples. It must reply with one option and a confidence. The server accepts the reply only if it names one of that question's options. The picture lights up at confidence 0.5 or more, and she taps to confirm. If the reply is unusable, a keyword match is used instead, but only when exactly one option's keyword appears.
+
+**One line for the panel:** "Every result is a rule you can read: skill points from her answers, a scored match with three fairness rules for paths, the government's criteria for schemes, and a fixed recipe for the plan. The AI only turns her voice into a picture she confirms."
+
 ---
 
 # Part B: the stress test, with answers

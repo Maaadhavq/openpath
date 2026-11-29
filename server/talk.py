@@ -75,6 +75,15 @@ class InvalidReply(ValueError):
     pass
 
 
+def option_for(value, question: dict) -> str | None:
+    """The option a reply names: its id in any case, or its English or Tamil label (real models sometimes reply with the label)."""
+    v = normalise(str(value))
+    for o in question["opts"]:
+        if v in (o["id"].lower(), normalise(o["label"]["en"]), normalise(o["label"]["ta"])):
+            return o["id"]
+    return None
+
+
 def parse_reply(content: str, question: dict) -> dict | None:
     """Validates the model's JSON. Returns a suggestion, None for 'nothing matches', or raises InvalidReply."""
     text = re.sub(r"<think>.*?</think>", "", content or "", flags=re.S).strip()
@@ -89,10 +98,12 @@ def parse_reply(content: str, question: dict) -> dict | None:
     if not isinstance(obj, dict) or "option_id" not in obj:
         raise InvalidReply("no option_id")
     oid = obj.get("option_id")
-    if oid in ("", "null", "none"):
+    if isinstance(oid, str) and oid.strip().lower() in ("", "null", "none"):
         oid = None
-    if oid is not None and oid not in {o["id"] for o in question["opts"]}:
-        raise InvalidReply("unknown option id")
+    if oid is not None:
+        oid = option_for(oid, question)
+        if oid is None:
+            raise InvalidReply("unknown option id")
     try:
         conf = float(obj.get("confidence", 0))
     except (TypeError, ValueError):

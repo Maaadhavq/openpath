@@ -197,5 +197,14 @@ def test_parse_reply_and_keywords_units():
     with pytest.raises(talk_mod.InvalidReply):
         talk_mod.parse_reply("I think it is science", q)
     assert talk_mod.keyword_suggestion(q, "எனக்கு கம்ப்யூட்டர் பிடிக்கும்!")["option_id"] == "computer"
+    # real models sometimes name the option instead of giving its id: map the label back, in English or Tamil, any case
+    home = talk_mod.questions()["home"]
+    for said in ("accounts", "ACCOUNTS", "Writing the accounts", "கணக்கு எழுதுவது"):
+        assert talk_mod.parse_reply('{"option_id": "%s", "confidence": 0.8}' % said, home)["option_id"] == "accounts", said
+    assert talk_mod.parse_reply('{"option_id": "None", "confidence": 0}', home) is None
+    with pytest.raises(talk_mod.InvalidReply):
+        talk_mod.parse_reply('{"option_id": "astronaut", "confidence": 0.9}', home)
+    with pytest.raises(talk_mod.InvalidReply):                      # reasoning cut off by max_tokens: no answer yet
+        talk_mod.parse_reply('<think>The student mentions a shop, so maybe', home)
     assert talk_mod.normalise("  Hello,   WORLD! ") == "hello world"
     assert talk_mod.wav_seconds(make_wav(2.0)) == pytest.approx(2.0)

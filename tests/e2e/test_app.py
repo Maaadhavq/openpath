@@ -1,7 +1,7 @@
 """Browser tests for the student app, run against the server in fake mode."""
 from __future__ import annotations
 
-from helpers import kavya_to_plan, open_app, unlock_kavya
+from helpers import kavya_to_plan, open_app, open_demo_family, unlock_kavya
 
 
 def test_checks_pass(page, server):
@@ -52,6 +52,7 @@ def test_progress_survives_reload(page, server):
 
 
 def unlock_kavya_any(page):
+    open_demo_family(page)
     page.click("[data-act=who][data-id=kavya]")
     for pin in ("sun", "leaf", "star"):
         page.click(f"[data-act=pin][data-id={pin}]")

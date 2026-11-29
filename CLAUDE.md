@@ -92,7 +92,7 @@ Version: Saturday 28 Nov 2026, 3 AM IST. Team lead: Madhav K. The working build 
 **Persona:** Kavya, 15, in Class 10 at a government school in Ramanathapuram. She keeps her family shop's accounts. The only careers she knows of are teacher and nurse.
 
 **Flow:**
-- **Lock:** on a shared family phone, each student has a private picture-PIN profile. Kavya's PIN is sun, leaf, star; Anbu's is fish, moon, flower.
+- **Lock:** a welcome page, then the family by its phone number (kept on the phone, never synced, not verified), then that family's students; each has a private picture-PIN profile. School and family details are asked when a student is added. The demo family is 98765 43210 ("Open the demo family"): Kavya's PIN is sun, leaf, star; Anbu's is fish, moon, flower.
 - **Discover:** three questions: work at home, favourite school subject, and how she likes to work. She answers by voice or by tapping a picture.
 - **Details:** a few questions about her: class, school type, since Class 6, medium, community, income, first graduate and documents held. These stay on the phone.
 - **Skills:** the skills found from her answers.

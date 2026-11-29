@@ -5,7 +5,7 @@ import json
 
 import httpx
 
-from helpers import PASSCODE, TEACHER, kavya_to_plan, open_app, open_teacher
+from helpers import PASSCODE, TEACHER, kavya_to_plan, open_app, open_demo_family, open_teacher
 
 ALLOWED = {"event_id", "student", "ts", "step", "path", "plan_done", "blocker"}
 OPTIONAL = {"weeks", "next_task", "name"}      # weekly progress, the kind of next step, a new student's first name
@@ -79,6 +79,7 @@ def test_new_student_filled_in_offline_reaches_the_teacher(page, context, browse
     open_app(page, server)
     context.set_offline(True)
     page.wait_for_function("document.getElementById('phStatus').innerText.includes('Offline')")
+    open_demo_family(page)
     page.click("[data-act=who][data-id=new]")
     page.fill("#regRoll", "7")
     page.click("[data-act=reg-next]")
@@ -89,6 +90,12 @@ def test_new_student_filled_in_offline_reaches_the_teacher(page, context, browse
     page.fill("#regRoll", "26")
     page.fill("#regName", "Meena")
     page.click("[data-act=reg-next]")
+    # school and family details are asked while adding her, before her picture PIN
+    for k, v in (("gender", '"girl"'), ("cls", "10"), ("school", '"govt"'), ("since6", "true"), ("medium", '"tamil"'),
+                 ("community", '"BC"'), ("income", '"lt1"'), ("firstGen", "true")):
+        page.click(f"[data-act=set][data-k={k}][data-v='{v}']")
+    page.click("[data-act=doc][data-d=aadhaar]")
+    page.click("[data-act=reg-details]")
     for pin in ("moon", "sun", "fish"):
         page.click(f"[data-act=pin][data-id={pin}]")
     page.wait_for_selector("[data-act=ans]")
@@ -96,12 +103,7 @@ def test_new_student_filled_in_offline_reaches_the_teacher(page, context, browse
     page.click("[data-act=ans][data-q=home][data-o=repair]")
     page.click("[data-act=ans][data-q=school][data-o=computer]")
     page.click("[data-act=ans][data-q=style][data-o=hands]")
-    page.click("[data-act=go][data-s=details]")
-    for k, v in (("gender", '"girl"'), ("cls", "10"), ("school", '"govt"'), ("since6", "true"), ("medium", '"tamil"'),
-                 ("community", '"BC"'), ("income", '"lt1"'), ("firstGen", "true")):
-        page.click(f"[data-act=set][data-k={k}][data-v='{v}']")
-    page.click("[data-act=doc][data-d=aadhaar]")
-    page.click("[data-act=go][data-s=skills]")
+    page.click("[data-act=go][data-s=skills]")              # her details were filled when she was added
     page.click("[data-act=go][data-s=paths]")
     pid = page.get_attribute("article[data-path]", "data-path")
     page.click(f"[data-act=choose][data-id={pid}]")
@@ -159,7 +161,7 @@ def test_reset_on_the_phone_also_resets_the_teacher_page(page, server):
     assert "on this phone and the teacher page" in page.inner_text(".toast")
     row = kavya_row(server)
     assert row["path"] is None and row["plan_done"] is None
-    page.wait_for_selector("[data-act=who][data-id=kavya]")          # the phone is back at "Who is using this phone?"
+    page.wait_for_selector("[data-act=fam-demo]")                    # the phone is back at the welcome page
 
 
 def test_reset_without_passcode_says_the_teacher_page_was_not_reset(page, server):
@@ -180,7 +182,7 @@ def test_reset_on_the_teacher_page_clears_the_phone(page, server):
     assert httpx.post(server + "/api/reset", headers=TEACHER).status_code == 200
     page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'))")   # as when the app is opened again
     page.wait_for_selector(".toast:has-text('The teacher reset the demo')")
-    page.wait_for_selector("[data-act=who][data-id=kavya]")
+    page.wait_for_selector("[data-act=fam-demo]")
     assert page.evaluate("Object.keys(localStorage).filter(k => k.startsWith('op.state.') || k === 'op.queue' || k === 'op.students')") == []
 
 

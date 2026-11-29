@@ -16,7 +16,15 @@ def open_app(page, base: str):
     page.evaluate("window.OPENPATH.ready")
 
 
+def open_demo_family(page):
+    """From the welcome page, open the demo family (Kavya and Anbu). Does nothing if a family is already open."""
+    if page.locator("[data-act=fam-demo]").count():
+        page.click("[data-act=fam-demo]")
+    page.wait_for_selector("[data-act=who][data-id=kavya]")
+
+
 def unlock_kavya(page):
+    open_demo_family(page)
     page.click("[data-act=who][data-id=kavya]")
     for pin in ("sun", "leaf", "star"):
         page.click(f"[data-act=pin][data-id={pin}]")

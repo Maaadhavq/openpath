@@ -55,26 +55,37 @@ var S;
 function store(k, v){ try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 function recall(k){ try { var v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch (e) { return null; } }
 function freshState(){
-  return { lang:recall('op.lang') || 'bi', screen:'lock', who:null, user:null, greet:null, pin:[], pinMsg:null, reg:null, answers:{}, profile:blankProfile(),
+  return { lang:recall('op.lang') || 'bi', screen:'lock', family:recall('op.family'), fam:null, who:null, user:null, greet:null, pin:[], pinMsg:null, reg:null, answers:{}, profile:blankProfile(), detailsDone:false,
     path:null, plan:null, done:{}, story:null, sheet:null, panel:'rules', prevScreen:null };
 }
 S = freshState();
 // Students who joined on this phone: [{ roll, name, pin }]. The first name goes to the teacher with her progress; the PIN stays here.
 function joined(){ return recall('op.students') || []; }
 function joinedStudent(roll){ return joined().filter(function(x){ return x.roll === roll; })[0] || null; }
+// Families on this phone. A phone number names the family: it stays on this phone and is never sent. It is not checked
+// (there is no SMS offline), so each student's picture PIN is still what keeps her profile private.
+var DEMO_FAMILY = '9876543210';
+function families(){ return recall('op.families') || []; }
+function familyOf(phone){ if (!phone) return null; if (phone === DEMO_FAMILY) return { phone:DEMO_FAMILY, demo:true }; return families().filter(function(f){ return f.phone === phone; })[0] || null; }
+function cleanPhone(v){ var d = String(v || '').replace(/\D/g, ''); if (d.length === 12 && d.indexOf('91') === 0) d = d.slice(2); if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1); return /^[6-9]\d{9}$/.test(d) ? d : null; }
+function maskPhone(p){ return '•••••• ' + p.slice(6); }
+function familyName(f){ return f.demo ? L('காவ்யாவின் குடும்பம்', 'Kavya’s family') : f.name ? L(f.name + ' குடும்பம்', 'The ' + f.name + ' family') : L('குடும்பம் ' + maskPhone(f.phone), 'Family ' + maskPhone(f.phone)); }
+// Students who joined before families existed belong to the demo family.
+function familyStudents(phone){ return joined().filter(function(x){ return (x.family || DEMO_FAMILY) === phone; }); }
+function val(id){ var e = document.getElementById(id); return e ? e.value : ''; }
 function rollOf(who){ return who === 'kavya' ? KAVYA_ROLL : /^10B-\d{2}$/.test(who || '') ? who : null; }
 function pinOf(who){ if (PIN_CODE[who]) return PIN_CODE[who]; var x = joinedStudent(who); return x ? x.pin : null; }
 // Each student's progress stays on this phone under op.state.<roll>, behind her picture PIN.
 function saveStudent(){
   var roll = rollOf(S.who);
   if (!roll || !S.user) return;
-  store('op.state.' + roll, { answers:S.answers, profile:S.profile, path:S.path, plan:S.plan, done:S.done, screen:S.screen === 'checks' ? S.prevScreen : S.screen });
+  store('op.state.' + roll, { answers:S.answers, profile:S.profile, path:S.path, plan:S.plan, done:S.done, detailsDone:S.detailsDone, screen:S.screen === 'checks' ? S.prevScreen : S.screen });
 }
 function restoreStudent(roll){
   var saved = roll ? recall('op.state.' + roll) : null;
   if (!saved) return false;
   S.answers = saved.answers || {}; S.profile = saved.profile || blankProfile(); S.path = saved.path && PATH[saved.path] ? saved.path : null;
-  S.plan = S.path ? saved.plan : null; S.done = saved.done || {};
+  S.plan = S.path ? saved.plan : null; S.done = saved.done || {}; S.detailsDone = !!saved.detailsDone;
   return saved.screen && saved.screen !== 'lock' ? saved.screen : 'discover';
 }
 
@@ -138,14 +149,36 @@ function phTop(){
     (S.user ? '<button class="iconbtn" data-act="lock" aria-label="Lock and switch user">' + ic('lock') + '</button>' : '') + '</div></div>' +
     '<div class="ph-status" id="phStatus">' + statusLine() + '</div>';
 }
+function scrWelcome(){
+  var F = S.fam || { step:'enter', phone:'', name:'', msg:null };
+  if (F.step === 'new') {
+    return '<div class="stack"><h2 class="h">' + bi(L('புதிய குடும்பம்','New family')) + '</h2>' +
+      '<p class="note">' + bi(L('குடும்ப போன் எண் இந்த போனில் உங்கள் குடும்பத்தைக் குறிக்கும். அது எங்கும் அனுப்பப்படாது.','Your family’s phone number marks your family on this phone. It is never sent anywhere.')) + '</p>' +
+      '<div class="field"><label class="label" for="famPhone">' + bi(L('குடும்ப போன் எண்','Family phone number')) + '</label><input class="inp" id="famPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="off" value="' + esc(F.phone || '') + '"></div>' +
+      '<div class="field"><label class="label" for="famName">' + bi(L('குடும்பப் பெயர் (விருப்பம்)','Family name (optional)')) + '</label><input class="inp" id="famName" maxlength="24" autocomplete="off" value="' + esc(F.name || '') + '"></div>' +
+      (F.msg ? '<p class="warn">' + bi(F.msg) + '</p>' : '') +
+      '<div class="row"><button class="btn" data-act="fam-create">' + bi(L('குடும்பத்தை உருவாக்கு','Create family')) + '</button></div>' +
+      '<button class="link start" data-act="fam-cancel">' + bi(STR.back) + '</button></div>';
+  }
+  return '<div class="stack"><h2 class="h">' + bi(L('உனக்கான பாதை, உன் மொழியில்','Your path, in your language')) + '</h2>' +
+    '<p class="note">' + bi(L('தமிழில் மூன்று கேள்விகள். உனக்குப் பொருந்தும் வேலைப் பாதைகள், 4 வாரத் திட்டம், உனக்குக் கிடைக்கக்கூடிய உதவித்தொகைகள். இணையம் இல்லாமலும் வேலை செய்யும்.','Three questions in Tamil. Career paths that fit you, a 4-week plan, and the scholarships you may get. Works without a signal.')) + '</p>' +
+    '<div class="field"><label class="label" for="famPhone">' + bi(L('குடும்ப போன் எண்','Family phone number')) + '</label><div class="row"><input class="inp" id="famPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="off" value="' + esc(F.phone || '') + '"><button class="btn" data-act="fam-open">' + bi(L('திற','Open')) + '</button></div></div>' +
+    (F.msg ? '<p class="warn">' + bi(F.msg) + '</p>' + (F.missing ? '<button class="btn ghost" data-act="fam-new">' + bi(L('இந்த எண்ணுடன் புதிய குடும்பம்','New family with this number')) + '</button>' : '') : '') +
+    '<button class="btn ghost" data-act="fam-new">' + bi(L('புதிய குடும்பம்','New family')) + '</button>' +
+    '<p class="note">' + bi(L('எண் இந்த போனில் மட்டுமே இருக்கும்; எங்கும் அனுப்பப்படாது. ஒவ்வொரு மாணவருக்கும் தனிப் படக் குறியீடு உண்டு.','The number stays on this phone and is never sent. Each student still has her own picture PIN.')) + '</p>' +
+    '<p class="hint">Demo family: 98765 43210</p><button class="link start" data-act="fam-demo">Open the demo family</button></div>';
+}
 function scrLock(){
+  var fam = familyOf(S.family);
+  if (!fam) return scrWelcome();
   if (!S.who) {
-    var people = [['kavya','K','Kavya',L('மாணவி, 10ஆம் வகுப்பு','Student, Class 10')], ['anbu','A','Anbu',L('அண்ணன், ITI மாணவர்','Elder brother, ITI student')]];
-    return '<div class="stack"><h2 class="h">' + bi(L('இந்த போனை யார் பயன்படுத்துகிறீர்கள்?','Who is using this phone?')) + '</h2>' +
-      '<p class="note">' + bi(L('ஒரே போனில் ஒவ்வொருவருக்கும் படக் குறியீட்டுடன் தனி சுயவிவரம்.','On a shared family phone, each person gets a private profile with a picture PIN.')) + '</p>' +
+    var people = fam.demo ? [['kavya','K','Kavya',L('மாணவி, 10ஆம் வகுப்பு','Student, Class 10')], ['anbu','A','Anbu',L('அண்ணன், ITI மாணவர்','Elder brother, ITI student')]] : [];
+    return '<div class="stack"><h2 class="h">' + bi(familyName(fam)) + '</h2>' +
+      '<p class="note">' + bi(L('யார் பயன்படுத்துகிறீர்கள்? ஒவ்வொருவருக்கும் படக் குறியீட்டுடன் தனி சுயவிவரம். · ' + maskPhone(fam.phone),'Who is using the phone? Each person has a private profile with a picture PIN. · ' + maskPhone(fam.phone))) + '</p>' +
       '<div class="who">' + people.map(function(x){ return '<button data-act="who" data-id="' + x[0] + '"><span class="avatar">' + x[1] + '</span><span><b>' + x[2] + '</b>' + bi(x[3]) + '</span></button>'; }).join('') +
-      joined().map(function(x){ var n = x.roll.slice(4); return '<button data-act="who" data-id="' + esc(x.roll) + '"><span class="avatar">' + esc(n) + '</span><span><b>' + esc(x.name || ('Roll ' + n)) + '</b>' + bi(L('மாணவர், 10-B · ரோல் ' + n, 'Student, Class 10-B · roll ' + n)) + '</span></button>'; }).join('') +
-      '<button data-act="who" data-id="new"><span class="avatar">+</span><span>' + bi(L('புதிய மாணவர்','New student')) + '</span></button></div></div>';
+      familyStudents(fam.phone).map(function(x){ var n = x.roll.slice(4); return '<button data-act="who" data-id="' + esc(x.roll) + '"><span class="avatar">' + esc(n) + '</span><span><b>' + esc(x.name || ('Roll ' + n)) + '</b>' + bi(L('மாணவர், 10-B · ரோல் ' + n, 'Student, Class 10-B · roll ' + n)) + '</span></button>'; }).join('') +
+      '<button data-act="who" data-id="new"><span class="avatar">+</span><span>' + bi(L('மாணவரைச் சேர்','Add a student')) + '</span></button></div>' +
+      '<button class="link start" data-act="fam-switch">' + bi(L('வேறு குடும்பம்','Switch family')) + '</button></div>';
   }
   if (S.who === 'new') return scrRegister();
   var initial = S.who === 'anbu' ? 'A' : S.who === 'kavya' ? 'K' : esc(S.who.slice(4));
@@ -176,6 +209,7 @@ function scrRegister(){
       '<div class="row"><button class="btn" data-act="reg-next">' + bi(L('தொடர்','Continue')) + '</button></div>' +
       '<button class="link start" data-act="who-back">' + bi(L('வேறு நபர்','Someone else')) + '</button></div>';
   }
+  if (R.step === 'details') return scrDetails(true);
   return '<div class="stack center"><span class="avatar big">' + esc(R.roll.slice(4)) + '</span>' +
     '<h2 class="h">' + bi(L('உன் படக் குறியீட்டுக்கு 3 படங்களைத் தொடு','Tap 3 pictures for your PIN')) + '</h2>' +
     '<p class="note">' + bi(L('இவற்றை நினைவில் வை. அடுத்த முறை இவற்றைத் தொட்டுத் திறக்கலாம்.','Remember them. Next time, tap the same 3 to open your profile.')) + '</p>' +
@@ -216,7 +250,11 @@ function scrDiscover(){
       h += '<div class="tiles">' + q.opts.map(function(o){ return '<button class="tile' + (sug === o.id ? ' suggested' : '') + '" data-act="ans" data-q="' + q.id + '" data-o="' + o.id + '"' + (sug === o.id ? ' aria-describedby="sugNote"' : '') + '>' + ic(o.icon) + '<span>' + bi(o.label) + '</span></button>'; }).join('') + '</div>';
     }
   });
-  if (qi === QUESTIONS.length) {
+  if (qi === QUESTIONS.length && S.detailsDone) {
+    h += '<div class="msg">' + bi(L('நன்றி! உன் பதில்களிலிருந்து உன் திறன்கள் இதோ.','Thank you! Here are the skills your answers show.')) + '</div>' +
+      '<button class="btn" data-act="go" data-s="skills">' + bi(L('தொடர்','Continue')) + '</button>' +
+      '<button class="link start" data-act="go" data-s="details">' + bi(L('என் பள்ளி, குடும்ப விவரங்களை மாற்று','Change my school and family details')) + '</button>';
+  } else if (qi === QUESTIONS.length) {
     h += '<div class="msg">' + bi(L('நன்றி! இப்போது சில விவரங்கள். இவை இந்த போனில் மட்டுமே இருக்கும்.','Thank you! Now a few details. They stay on this phone only.')) + '</div>' +
       '<button class="btn" data-act="go" data-s="details">' + bi(L('தொடர்','Continue')) + '</button>';
   } else if (S.who === 'kavya') {
@@ -235,9 +273,10 @@ var ROWS = [
   { k:'firstGen', q:L('உன் குடும்பத்தில் முதல் பட்டதாரி நீதானா?','Will you be the first graduate in your family?'), o:[[true,L('ஆம்','Yes')],[false,L('இல்லை','No')],['unknown',L('தெரியாது','Not sure')]] },
   { k:'top20', q:L('+2 மதிப்பெண் உன் வாரியத்தின் முதல் 20%-க்குள்?','Class 12 marks in your board’s top 20%?'), show:function(p){ return p.cls != null && p.cls >= 12; }, o:[[true,L('ஆம்','Yes')],[false,L('இல்லை','No')],['unknown',L('தெரியாது','Not sure')]] }
 ];
-function scrDetails(){
+function scrDetails(adding){
   var p = S.profile;
-  var h = '<h2 class="h">' + bi(L('உன்னைப் பற்றி சில விவரங்கள்','A few details about you')) + '</h2>' +
+  var h = '<h2 class="h">' + bi(adding ? L('பள்ளி, குடும்ப விவரங்கள்','School and family details') : L('உன்னைப் பற்றி சில விவரங்கள்','A few details about you')) + '</h2>' +
+    (adding ? '<p class="note">' + bi(L('உதவித்தொகைகளைச் சரிபார்க்க இவை தேவை. தெரியாதவற்றை விட்டுவிடலாம்; பிறகு மாற்றலாம்.','These are used to check scholarships. Skip anything you don’t know; you can change them later.')) + '</p>' : '') +
     '<div class="banner">' + ic('lock') + '<div>' + bi(L('இவை இந்த போனில் மட்டுமே இருக்கும். ஆசிரியருக்கோ எங்கள் சர்வருக்கோ அனுப்பப்படாது.','These stay on this phone. They are never sent to your teacher or to our server.')) + '</div></div>';
   ROWS.forEach(function(r){
     if (r.show && !r.show(p)) return;
@@ -249,6 +288,7 @@ function scrDetails(){
   h += '<div class="field"><span class="label">' + bi(L('உன்னிடம் உள்ள ஆவணங்கள்','Documents you have')) + '</span><div class="seg">' + Object.keys(DOCS).map(function(d){
     return '<button data-act="doc" data-d="' + d + '" aria-pressed="' + (p.docs[d] === true) + '">' + bi(DOCS[d].name) + '</button>';
   }).join('') + '</div></div>';
+  if (adding) return '<div class="stack">' + h + '<div class="row"><button class="btn" data-act="reg-details">' + bi(L('தொடர்','Continue')) + '</button></div><button class="link start" data-act="reg-back">' + bi(STR.back) + '</button></div>';
   h += '<div class="row">' + (S.who === 'kavya' ? '<button class="btn ghost" data-act="sample-profile">Fill Kavya’s sample details</button>' : '') +
     '<button class="btn" data-act="go" data-s="skills">' + bi(L('தொடர்','Continue')) + '</button></div>';
   return h;
@@ -517,7 +557,7 @@ function openProfile(who){
   var rec = who === 'kavya' ? null : joinedStudent(who);
   S.user = who === 'kavya' ? 'Kavya' : (rec && rec.name) || 'Roll ' + who.slice(4);
   S.greet = who === 'kavya' ? L('காவ்யா', 'Kavya') : rec && rec.name ? L(rec.name, rec.name) : null;
-  S.answers = {}; S.profile = blankProfile(); S.path = null; S.plan = null; S.done = {}; S.pin = []; S.reg = null; resetVoice();
+  S.answers = {}; S.profile = blankProfile(); S.path = null; S.plan = null; S.done = {}; S.detailsDone = false; S.pin = []; S.reg = null; resetVoice();
   go(restoreStudent(rollOf(who)) || 'discover');
   if (S.screen === 'discover' && qIndex() < QUESTIONS.length) playClips(qIndex() === 0 ? ['greeting', 'q_' + QUESTIONS[0].id] : ['q_' + QUESTIONS[qIndex()].id]);
 }
@@ -530,11 +570,13 @@ function registerRoll(){
   // Rolls 01 to 25 are the sample class already on the teacher's list; a new student would overwrite that student's row.
   if (CLASSMATES.some(function(c){ return c[0] === roll; })) { R.msg = L('ரோல் ' + roll.slice(4) + ' ஏற்கனவே வகுப்புப் பட்டியலில் உள்ளது. புதிய மாணவர்கள் 26 அல்லது அதற்கு மேல் உள்ள எண்ணைப் பயன்படுத்தவும்.', 'Roll ' + roll.slice(4) + ' is already on the class list. New students use 26 or above.'); render(); return; }
   if (roll === KAVYA_ROLL || joinedStudent(roll)) { R.msg = L('ரோல் ' + roll.slice(4) + '-க்கு இந்த போனில் ஏற்கனவே சுயவிவரம் உள்ளது.', 'Roll ' + roll.slice(4) + ' already has a profile on this phone.'); render(); return; }
-  R.roll = roll; R.step = 'pin'; R.msg = null; S.pin = []; render();
+  R.roll = roll; R.step = 'details'; R.msg = null; S.pin = []; render(); scrollTop();
 }
 function finishRegister(){
   var R = S.reg, pin = S.pin.slice();
-  store('op.students', joined().concat([{ roll:R.roll, name:R.name || null, pin:pin }]));
+  store('op.students', joined().concat([{ roll:R.roll, name:R.name || null, pin:pin, family:S.family }]));
+  // her school and family details, filled in while adding her, stay on this phone with her progress
+  store('op.state.' + R.roll, { answers:{}, profile:S.profile, path:null, plan:null, done:{}, detailsDone:true, screen:'discover' });
   var names = pin.map(function(k){ return PIN_NAME[k]; });
   S.who = R.roll;
   openProfile(R.roll);
@@ -547,12 +589,31 @@ document.addEventListener('click', function(ev){
   if (el.dataset.act === 'close-sheet' && ev.target.closest('[data-stop]') && !ev.target.closest('button')) return;
   var a = el.dataset.act;
   if (a === 'who') {
-    if (el.dataset.id === 'new') { S.who = 'new'; S.reg = { step:'roll', roll:'', name:'', msg:null }; S.pin = []; S.pinMsg = null; render(); return; }
+    if (el.dataset.id === 'new') { S.who = 'new'; S.reg = { step:'roll', roll:'', name:'', msg:null }; S.profile = blankProfile(); S.pin = []; S.pinMsg = null; render(); return; }
     S.who = el.dataset.id; S.pin = []; S.pinMsg = null; render(); return;
   }
   if (a === 'who-back') { S.who = null; S.reg = null; S.pin = []; S.pinMsg = null; render(); return; }
   if (a === 'reg-next') { registerRoll(); return; }
-  if (a === 'reg-back') { S.reg.step = 'roll'; S.reg.msg = null; S.pin = []; render(); return; }
+  if (a === 'reg-back') { S.reg.step = S.reg.step === 'pin' ? 'details' : 'roll'; S.reg.msg = null; S.pin = []; render(); return; }
+  if (a === 'reg-details') { S.reg.step = 'pin'; S.pin = []; render(); scrollTop(); return; }
+  if (a === 'fam-demo') { openFamily(DEMO_FAMILY); return; }
+  if (a === 'fam-open') {
+    var typed = val('famPhone'), ph = cleanPhone(typed);
+    S.fam = { step:'enter', phone:typed, name:'', msg:null, missing:null };
+    if (!ph) { S.fam.msg = L('10 இலக்க போன் எண்ணை உள்ளிடு.', 'Enter a 10-digit phone number.'); render(); return; }
+    if (!familyOf(ph)) { S.fam.msg = L('இந்த எண்ணுடன் இந்த போனில் இன்னும் குடும்பம் இல்லை.', 'No family with this number on this phone yet.'); S.fam.missing = ph; render(); return; }
+    openFamily(ph); return;
+  }
+  if (a === 'fam-new') { S.fam = { step:'new', phone:(S.fam && S.fam.missing) || '', name:'', msg:null }; render(); return; }
+  if (a === 'fam-cancel') { S.fam = null; render(); return; }
+  if (a === 'fam-create') {
+    var t2 = val('famPhone'), ph2 = cleanPhone(t2), nm2 = val('famName').trim().slice(0, 24);
+    S.fam = { step:'new', phone:t2, name:nm2, msg:null };
+    if (!ph2) { S.fam.msg = L('10 இலக்க போன் எண்ணை உள்ளிடு.', 'Enter a 10-digit phone number.'); render(); return; }
+    if (familyOf(ph2)) { openFamily(ph2); toast(L('இந்தக் குடும்பம் ஏற்கனவே இந்த போனில் உள்ளது.', 'This family is already on this phone.')); return; }
+    store('op.families', families().concat([{ phone:ph2, name:nm2 || null }])); openFamily(ph2); return;
+  }
+  if (a === 'fam-switch') { S.family = null; store('op.family', null); S.who = null; S.fam = null; S.reg = null; S.pin = []; render(); return; }
   if (a === 'pin') {
     if (pinLocked()) { render(); return; }
     S.pin.push(el.dataset.id); S.pinMsg = null;
@@ -620,10 +681,11 @@ document.addEventListener('click', function(ev){
 function resetLocal(){
   cancelRecording(); stopClips(); resetVoice();
   try { Object.keys(localStorage).forEach(function(k){ if (k.indexOf('op.state.') === 0) localStorage.removeItem(k); }); } catch (e) {}
-  store('op.students', null);
+  store('op.students', null); store('op.families', null); store('op.family', null);
   clearQueue();
   S = freshState(); render();
 }
+function openFamily(ph){ S.family = ph; store('op.family', ph); S.fam = null; S.who = null; S.reg = null; S.pin = []; render(); }
 document.addEventListener('change', function(ev){
   var el = ev.target; if (el.dataset && el.dataset.act === 'task') { S.done[el.dataset.id] = el.checked; render(); }
 });

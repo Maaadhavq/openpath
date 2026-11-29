@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from helpers import PASSCODE, TEACHER, kavya_to_plan, open_app, open_teacher, unlock_kavya
+from helpers import PASSCODE, TEACHER, kavya_to_plan, open_app, open_demo_family, open_teacher, unlock_kavya
 
 
 def reset(server):
@@ -78,6 +78,7 @@ def test_teacher_page_with_a_full_class_and_hostile_names(page, server):
 
 def test_guessing_a_picture_pin_is_slowed_down(page, server):
     open_app(page, server)
+    open_demo_family(page)
     page.click("[data-act=who][data-id=kavya]")
     for _ in range(5):
         for pin in ("fish", "fish", "fish"):

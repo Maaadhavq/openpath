@@ -119,7 +119,7 @@ details.group[open] summary{margin-bottom:8px}
 .agenda-list{display:grid;gap:2px;margin:0;padding:0;list-style:none;border-radius:12px;overflow:hidden}
 .agenda-list li{display:grid;grid-template-columns:minmax(92px, 31%) minmax(0, 1fr);min-height:64px;background:var(--tint)}
 .agenda-date,.agenda-event{display:flex;flex-direction:column;justify-content:center;line-height:1.35}
-.agenda-date{gap:2px;padding:8px 6px;text-align:center;background:var(--mambazham);color:var(--on-mambazham);font-size:13px}
+.agenda-date{gap:2px;padding:8px 6px;text-align:center;background:var(--mayil-tint);color:var(--mayil);font-size:13px}
 .agenda-date small{font-size:11px}
 .agenda-event{gap:3px;padding:9px 12px;font-size:14px;overflow-wrap:anywhere}
 .agenda-event small{font-size:12px;color:var(--muted)}

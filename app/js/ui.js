@@ -4,7 +4,7 @@ import { CHECKED, L, SKILL, QUESTIONS, PATHS, PATH, loadData, skillsFrom, recomm
 import { esc, joinL, catL, STR } from './strings.js';
 import { runChecks, lastChecks, measureAppSize } from './checks.js';
 import { initAudio, playClips, stopClips } from './audio.js';
-import { startRecording, stopRecording, cancelRecording, isRecording, sendTalk } from './voice.js';
+import { startRecording, stopRecording, cancelRecording, isRecording, sendTalk, silentWav } from './voice.js';
 import { initSync, enqueue, clearQueue, netFailed, noteReset, isPublicVoice, checkReset } from './sync.js';
 
 const KAVYA_ROLL = '10B-07';      // Kavya's roll number in class 10-B
@@ -54,6 +54,7 @@ var PIN_CODE = { kavya:['sun','leaf','star'], anbu:['fish','moon','flower'] };
 var S;
 function store(k, v){ try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 function recall(k){ try { var v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch (e) { return null; } }
+function isSimVoice(){ return recall('op.simvoice') === true; }
 function localized(x){ return typeof x === 'string' ? x : x[S.lang]; }
 function text(x){ return esc(localized(x)); }
 function currentLanguage(){
@@ -306,14 +307,14 @@ function scrRegister(){
     pinpad() + '<button class="link" data-act="reg-back">' + text(STR.back) + '</button></div>';
 }
 function voiceBlock(q){
-  var mine = V.qid === q.id, on = isOnline(), h = '';
+  var mine = V.qid === q.id, on = isOnline(), sim = isSimVoice(), h = '';
   if (!on && !(mine && V.state === 'recording')) {
     h += '<button class="speak" data-act="speak" data-q="' + q.id + '" aria-disabled="true">' + ic('mic') + text(STR.speak) + '</button>';
     return h + '<p class="vstate">' + text(STR.voiceOffline) + '</p>';
   }
   var rec = mine && V.state === 'recording', busy = mine && V.state === 'busy';
-  h += '<button class="speak' + (rec ? ' rec' : '') + '" data-act="speak" data-q="' + q.id + '"' + (busy ? ' aria-disabled="true"' : '') + ' aria-label="' + text(rec ? L('பதிவை நிறுத்து','Stop recording') : L('குரலில் பதிலளி','Answer by voice')) + '">' +
-    ic(rec ? 'stop' : 'mic') + text(rec ? STR.stop : STR.speak) + '</button>';
+  h += '<button class="speak' + (rec ? ' rec' : '') + '" data-act="speak" data-q="' + q.id + '"' + (busy ? ' aria-disabled="true"' : '') + ' aria-label="' + text(rec ? L('பதிவை நிறுத்து','Stop recording') : sim ? STR.simulate : L('குரலில் பதிலளி','Answer by voice')) + '">' +
+    ic(rec ? 'stop' : sim ? 'speaker' : 'mic') + text(rec ? STR.stop : sim ? STR.simulate : STR.speak) + '</button>';
   if (rec) h += '<p class="vstate">' + text(STR.recording) + ' <b id="vTimer">0:00</b></p>';
   else if (busy) h += '<p class="vstate">' + text(STR.understanding) + '</p>';
   else if (mine && V.state === 'result') {
@@ -507,6 +508,9 @@ function sheetSettings(){
     '<div class="field"><span class="label">' + text(STR.language) + '</span><div class="seg">' + langs.map(function(x){ return '<button data-act="setlang" data-v="' + x[0] + '" lang="' + x[0] + '" aria-pressed="' + (S.lang === x[0]) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div></div>' +
     '<button class="theme-toggle" type="button" role="switch" data-act="toggle-theme" aria-checked="' + window.openPathAppearance.isDark() + '">' + text(STR.darkMode) +
       '<span class="theme-track" aria-hidden="true"></span></button>' +
+    '<button class="theme-toggle" type="button" role="switch" data-act="toggle-sim-voice" aria-checked="' + isSimVoice() + '">' + text(STR.simulatedVoice) +
+      '<span class="theme-track" aria-hidden="true"></span></button>' +
+    (isSimVoice() ? '<p class="note">' + text(STR.simulateHint) + '</p>' : '') +
     (isPublicVoice() ? '' : '<div class="field"><label class="label" for="passcode">' + text(STR.passcode) + '</label><div class="row"><input class="inp" id="passcode" inputmode="numeric" autocomplete="off" value="' + esc(recall('op.passcode') || '') + '"><button class="btn" data-act="save-passcode">' + text(STR.save) + '</button></div></div>') +
     '<div class="sheet-actions"><button class="link" data-act="open-checks">' + text(STR.checks) + '</button><button class="link" data-act="reset">' + text(STR.resetDemo) + '</button></div>' +
     '<p class="note"><span class="inline">' + text(STR.version) + '</span>: ' + (APP_VERSION ? esc(APP_VERSION) : text(STR.notInstalled)) + '</p>' +
@@ -652,6 +656,7 @@ function onSpeak(qid){
   if (!isOnline()) { V = { state:'idle', qid:qid, note:STR.voiceOffline }; render(); playClips(['voice_offline']); toast(STR.voiceOffline); return; }
   if (V.state === 'busy') return;
   if (isRecording()) { finishRecording(); return; }
+  if (isSimVoice()) { simulateVoice(qid); return; }
   stopClips();
   V = { state:'recording', qid:qid };
   render();
@@ -661,24 +666,35 @@ function onSpeak(qid){
       toast(err && (err.name === 'NotAllowedError' || err.name === 'SecurityError') ? STR.micBlocked : STR.voiceFailed);
     });
 }
+function simulateVoice(qid){
+  var publicVoice = isPublicVoice();
+  stopClips();
+  V = { state:'busy', qid:qid }; render();
+  sendTalk(silentWav(1), qid, publicVoice ? null : recall('op.passcode'), true)
+    .then(function(res){ showTalkResult(qid, res); })
+    .catch(function(err){ showTalkError(qid, err, publicVoice); });
+}
+function showTalkResult(qid, res){
+  if (S.answers[qid] || V.qid !== qid) return;       // she already tapped an answer
+  V = { state:'result', qid:qid, transcript:res.transcript, suggestion:res.suggestion, fake:!!res.fake };
+  render();
+  var oid = strongSuggestion();
+  if (oid) playClips(['heard_prefix', 'opt_' + qid + '_' + oid, 'confirm']); else playClips(['not_caught']);
+}
+function showTalkError(qid, err, publicVoice){
+  V = { state:'idle', qid:qid }; render();
+  var st = err && err.status;
+  if (st === 401) checkReset();
+  toast(st === 401 && !publicVoice ? STR.needPasscode : st === 429 ? STR.tooMany : STR.voiceFailed);
+}
 function finishRecording(){
   var qid = V.qid, publicVoice = isPublicVoice();
   stopRecording().then(function(rec){
     if (!rec || rec.seconds < 0.8) { V = { state:'idle', qid:qid, note:STR.tooShort }; render(); return; }
     V = { state:'busy', qid:qid }; render();
-    return sendTalk(rec.wav, qid, publicVoice ? null : recall('op.passcode')).then(function(res){
-      if (S.answers[qid] || V.qid !== qid) return;       // she already tapped an answer
-      V = { state:'result', qid:qid, transcript:res.transcript, suggestion:res.suggestion, fake:!!res.fake };
-      render();
-      var oid = strongSuggestion();
-      if (oid) playClips(['heard_prefix', 'opt_' + qid + '_' + oid, 'confirm']); else playClips(['not_caught']);
-    });
-  }).catch(function(err){
-    V = { state:'idle', qid:qid }; render();
-    var st = err && err.status;
-    if (st === 401) checkReset();
-    toast(st === 401 && !publicVoice ? STR.needPasscode : st === 429 ? STR.tooMany : STR.voiceFailed);
-  });
+    return sendTalk(rec.wav, qid, publicVoice ? null : recall('op.passcode'))
+      .then(function(res){ showTalkResult(qid, res); });
+  }).catch(function(err){ showTalkError(qid, err, publicVoice); });
 }
 
 /* ---------------- profiles on this phone ---------------- */
@@ -792,6 +808,7 @@ document.addEventListener('click', function(ev){
   if (a === 'ready') { sheetOpener = actionSelector(el); S.sheet = el.dataset.id; render(); return; }
   if (a === 'settings') { sheetOpener = actionSelector(el); S.sheet = 'settings'; render(); return; }
   if (a === 'toggle-theme') { window.openPathAppearance.toggle(); return; }
+  if (a === 'toggle-sim-voice') { store('op.simvoice', !isSimVoice()); render(); return; }
   if (a === 'save-passcode') { var inp = document.getElementById('passcode'); store('op.passcode', inp && inp.value.trim() ? inp.value.trim() : null); toast(STR.saved); return; }
   if (a === 'open-checks') { sheetOpener = null; S.sheet = null; if (narrow()) { S.prevScreen = S.screen === 'checks' ? S.prevScreen : S.screen; go('checks'); } else { S.panel = 'checks'; render(); } return; }
   if (a === 'checks-back') { go(S.prevScreen || 'lock'); return; }

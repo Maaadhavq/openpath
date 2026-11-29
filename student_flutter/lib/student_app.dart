@@ -15,13 +15,14 @@ class StudentApp extends StatelessWidget {
     final dark = brightness == Brightness.dark;
     final colors =
         ColorScheme.fromSeed(
-          seedColor: const Color(0xffefcd8b),
+          seedColor: const Color(0xff0e5e6f),
           brightness: brightness,
         ).copyWith(
           surface: dark ? const Color(0xff0c1011) : const Color(0xfffaf9f6),
           surfaceContainer: dark
               ? const Color(0xff151c1d)
               : const Color(0xffe8eff0),
+          surfaceTint: Colors.transparent,
           onSurface: dark ? const Color(0xffedf0eb) : const Color(0xff1e2420),
           onSurfaceVariant: dark
               ? const Color(0xffbac3bc)
@@ -34,6 +35,14 @@ class StudentApp extends StatelessWidget {
           onSecondaryContainer: dark
               ? const Color(0xffb9edf1)
               : const Color(0xff14373d),
+          tertiary: dark ? const Color(0xffefcd8b) : const Color(0xff7f5300),
+          onTertiary: dark ? const Color(0xff3a2e12) : Colors.white,
+          tertiaryContainer: dark
+              ? const Color(0xff3a2e12)
+              : const Color(0xfffbefd2),
+          onTertiaryContainer: dark
+              ? const Color(0xfffbefd2)
+              : const Color(0xff3a2e12),
           outline: dark ? const Color(0xff69766e) : const Color(0xff68756c),
         );
     return ThemeData(
@@ -43,6 +52,15 @@ class StudentApp extends StatelessWidget {
       fontFamilyFallback: const ['MuktaMalar'],
       scaffoldBackgroundColor: colors.surface,
       appBarTheme: AppBarTheme(backgroundColor: colors.surface, elevation: 0),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: colors.surface,
+        modalBackgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+      ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: colors.surfaceContainer,
         height: 70,
@@ -856,6 +874,7 @@ class _StudentHomeState extends State<_StudentHome> {
     final index = engine.questions.indexOf(unanswered) + 1;
     final options = (unanswered['opts'] as List).cast<JsonMap>();
     final voice = _voice;
+    final simulate = c.simulatedVoice;
     return [
       _note(
         t(
@@ -866,14 +885,29 @@ class _StudentHomeState extends State<_StudentHome> {
       _heading(localized(unanswered['q'])),
       if (c.voiceConfigured || _recording || _voiceBusy)
         OutlinedButton.icon(
-          icon: Icon(_recording ? Icons.stop : Icons.mic_none),
+          icon: Icon(
+            _recording
+                ? Icons.stop
+                : simulate
+                ? Icons.campaign_outlined
+                : Icons.mic_none,
+          ),
           onPressed: _voiceBusy ? null : () => _toggleVoice(questionId),
           label: Text(
             _recording
                 ? t('பதிவை நிறுத்து', 'Stop recording')
                 : _voiceBusy
                 ? t('பதிலைப் புரிந்துகொள்கிறோம்…', 'Understanding your answer…')
+                : simulate
+                ? t('மாதிரிக் குரலில் பதிலளி', 'Simulate voice answer')
                 : t('குரலில் பதிலளி', 'Answer by voice'),
+          ),
+        ),
+      if (simulate && !_recording && !_voiceBusy)
+        _note(
+          t(
+            'மைக் தேவையில்லை. மாதிரிப் பதில் வரும்.',
+            'No microphone needed. You get a canned answer.',
           ),
         ),
       if (voice != null) ...[
@@ -1009,6 +1043,8 @@ class _StudentHomeState extends State<_StudentHome> {
     try {
       if (wasRecording) {
         result = await c.stopVoice(questionId);
+      } else if (c.simulatedVoice) {
+        result = await c.simulateVoice(questionId);
       } else {
         started = await c.startVoice();
       }
@@ -1256,7 +1292,7 @@ class _StudentHomeState extends State<_StudentHome> {
                 width: 105,
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: const Color(0xffefcd8b),
+                  color: colors.secondaryContainer,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Column(
@@ -1267,16 +1303,16 @@ class _StudentHomeState extends State<_StudentHome> {
                         localized(date['month']),
                         localized(date['year']),
                       ].where((part) => part.isNotEmpty).join(' '),
-                      style: const TextStyle(
-                        color: Color(0xff18212b),
+                      style: TextStyle(
+                        color: colors.onSecondaryContainer,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     if (date['certainty'] != null)
                       Text(
                         localized(date['certainty']),
-                        style: const TextStyle(
-                          color: Color(0xff18212b),
+                        style: TextStyle(
+                          color: colors.onSecondaryContainer,
                           fontSize: 12,
                         ),
                       ),
@@ -1747,6 +1783,23 @@ class _StudentHomeState extends State<_StudentHome> {
             title: Text(t('இருண்ட தோற்றம்', 'Dark mode')),
             value: Theme.of(context).brightness == Brightness.dark,
             onChanged: c.setDarkMode,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              t(
+                'மாதிரிக் குரல் (மைக் இல்லாமல்)',
+                'Simulated voice (no microphone)',
+              ),
+            ),
+            subtitle: Text(
+              t(
+                'மைக் தேவையில்லை. மாதிரிப் பதில் வரும்.',
+                'No microphone needed. You get a canned answer.',
+              ),
+            ),
+            value: c.simulatedVoice,
+            onChanged: c.setSimulatedVoice,
           ),
           if (!c.publicVoice)
             ListTile(

@@ -145,7 +145,7 @@ void main() {
     await press(tester, find.text('English'));
     expect(find.text('Settings'), findsOneWidget);
     final wasDark = controller.themeMode == ThemeMode.dark;
-    await press(tester, find.byType(Switch));
+    await press(tester, find.widgetWithText(SwitchListTile, 'Dark mode'));
     expect(controller.themeMode, wasDark ? ThemeMode.light : ThemeMode.dark);
     await press(tester, find.text('Reset demo'));
     expect(find.byType(AlertDialog), findsOneWidget);

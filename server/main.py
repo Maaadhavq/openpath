@@ -157,8 +157,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if seconds > talk.MAX_AUDIO_SECONDS:
             return error(413, "too_long")
 
-        if settings.fake_sarvam:
-            log.info("talk fake q=%s bytes=%d seconds=%.1f", qid, len(wav), seconds)
+        # Explicit demo simulation: return the same canned result as FAKE_SARVAM without
+        # calling Sarvam. The app labels the response as simulated, and real voice stays on.
+        simulate = request.headers.get("x-openpath-simulate") == "1"
+        if simulate or settings.fake_sarvam:
+            log.info("talk %s q=%s bytes=%d seconds=%.1f", "simulate" if simulate else "fake", qid, len(wav), seconds)
             return talk.fake_result(settings, qid)
         if not settings.sarvam_api_key:
             log.error("talk failed q=%s: no SARVAM_API_KEY", qid)

@@ -167,6 +167,7 @@ class StudentController extends ChangeNotifier {
   ThemeMode _theme = ThemeMode.system;
   String _passcode = '';
   bool? _publicVoice;
+  bool _simulateVoice = true;
   Future<void>? _checkingVoice;
   String? _error;
   Timer? _timer;
@@ -194,6 +195,7 @@ class StudentController extends ChangeNotifier {
   ThemeMode get themeMode => _theme;
   String get passcode => _passcode;
   bool get publicVoice => _publicVoice == true;
+  bool get simulatedVoice => _simulateVoice;
   bool get voiceConfigured =>
       _api != null && (publicVoice || passcode.isNotEmpty);
   String? get error => _error;
@@ -252,6 +254,7 @@ class StudentController extends ChangeNotifier {
         _ => ThemeMode.system,
       };
       _passcode = json['passcode'] as String? ?? '';
+      _simulateVoice = json['simulate_voice'] as bool? ?? true;
     } on Object {
       _error = 'storage';
     }
@@ -266,6 +269,7 @@ class StudentController extends ChangeNotifier {
       'language': _language,
       'theme': _theme.name,
       'passcode': _passcode,
+      'simulate_voice': _simulateVoice,
     });
     _writes = _writes.then((_) => _prefs.setString(_stateKey, data)).catchError(
       (Object _) {
@@ -551,6 +555,11 @@ class StudentController extends ChangeNotifier {
     _changed();
   }
 
+  void setSimulatedVoice(bool value) {
+    _simulateVoice = value;
+    _changed();
+  }
+
   Future<void> refreshVoiceAvailability() {
     final api = _api;
     if (api == null || _disposed) return Future.value();
@@ -669,6 +678,30 @@ class StudentController extends ChangeNotifier {
     }
   }
 
+  Future<VoiceResponse?> simulateVoice(String questionId) async {
+    final api = _api;
+    if (api == null || !voiceConfigured || _disposed) {
+      _reject('voice_config');
+      return null;
+    }
+    final session = _session;
+    try {
+      final result = await api.talk(
+        questionId,
+        _wave(Uint8List(32000)),
+        publicVoice ? '' : passcode,
+        simulate: true,
+      );
+      return _session == session ? result : null;
+    } on Object {
+      if (!_disposed) {
+        _reject('voice');
+        unawaited(refreshVoiceAvailability());
+      }
+      return null;
+    }
+  }
+
   Future<void> cancelVoice() async {
     final recording = _recording;
     _recording = null;
@@ -777,14 +810,16 @@ class _DemoApi {
   Future<VoiceResponse> talk(
     String questionId,
     Uint8List wav,
-    String passcode,
-  ) async {
+    String passcode, {
+    bool simulate = false,
+  }) async {
     final request = http.MultipartRequest('POST', origin.resolve('/api/talk'))
       ..fields['question_id'] = questionId
       ..files.add(
         http.MultipartFile.fromBytes('audio', wav, filename: 'answer.wav'),
       );
     if (passcode.isNotEmpty) request.headers['X-Demo-Passcode'] = passcode;
+    if (simulate) request.headers['X-OpenPath-Simulate'] = '1';
     final stream = await _client
         .send(request)
         .timeout(const Duration(seconds: 22));

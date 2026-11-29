@@ -4,6 +4,26 @@ Read this before the finale. Part A is what you need to *know*. Part B is the pa
 
 Everything here is checked against the code on 29 Nov 2026. Where a number is not measured yet, it says so. **Never claim more than this page claims.**
 
+## Read this first: the two-minute version
+
+**What it is:** a Tamil, voice-first phone app for rural students in Classes 9–12. It gives three career paths that fit what she already does, plus one she'd never have considered, a 4-week plan, and a check of 11 scholarships with the documents she's missing. It all works in airplane mode. Her class teacher gets a live workspace: who chose a path, who is stuck on what, and what to do this week.
+
+**Five lines to land:**
+1. **The AI never decides eligibility.** Tested rules on the phone do, and all 47 rule tests pass on every phone. The AI only turns her speech into one of the pictures, and she confirms by tapping.
+2. **Caste, income and gender never leave her phone.** The server rejects them, and tests prove it.
+3. **It works without a signal.** Everything except voice and sync runs in airplane mode, and updates reach the teacher seconds after the signal returns.
+4. **No gender bias in paths:** 0 of 1,000 gender swaps changed a recommendation.
+5. **The teacher gets a to-do list, not just a dashboard:** one card per blocker, with who, what to do, where, and a parent message.
+
+**Say these honestly, and never more:**
+- **Voice** is real Sarvam (Saaras v4 and Sarvam-105B), switched on 29 Nov, but **not tested on a phone before the demo**. If it fails: "Voice needs a signal; tapping always works." If the screen shows "(simulated voice)", say it's simulated.
+- **No Tamil accuracy number has been measured.** Don't quote one.
+- The class on the teacher page is **sample data**. Kavya's phone is the only live row, and there's no real student data.
+- Two Tamil Nadu scheme rules (Pudhumai Penn, Tamil Pudhalvan) come from **news reports** and are being checked against the government orders.
+- Sync has **no login** today. The pilot adds QR enrollment by the teacher.
+
+**If something breaks:** tap the picture. Reset demo on the teacher page clears the phones too. The free server takes a minute to wake, so open `/teacher` early.
+
 ---
 
 # Part A: know the project
@@ -214,7 +234,7 @@ Short answers first; add detail only if they lean in. **Bold** = the line to lan
 13. **"What does the AI actually do?"** Two things. **It turns her spoken answer into one of the pictures, and she confirms by tapping.** And it answers teachers' free-text questions from shared class data, with roll numbers instead of names. It never decides eligibility and never sees her profile.
 14. **"If the AI is wrong, does she miss a scholarship?"** **No.** Eligibility comes only from tested rules on the phone. A wrong voice match is just a highlighted picture she doesn't tap.
 15. **"Which models, and why Sarvam?"** Saaras v4 for speech to text, Sarvam-105B to pick the option, Bulbul v4 Flash for the fixed Tamil audio. They're Indian-language models with good Tamil, through one API, so we had real Tamil voice in a weekend. The pipeline can move to self-hosted AI4Bharat models so the state owns it.
-16. **"Is the voice in your demo real?"** **Say the truth for that day.** If the key is in, it's real. If not, the app shows "(simulated voice)" and you say: "The Sarvam pipeline is built and tested; for today it's in simulated mode, and tapping always works."
+16. **"Is the voice in your demo real?"** **Yes, whenever your words appear on screen without "(simulated voice)":** that's Saaras v4 transcribing and Sarvam-105B picking the picture, live. If a call fails, the app says so and she taps. If you switched back to simulated mode, the app shows "(simulated voice)"; say so plainly. Never call the voice "measured": we haven't run the accuracy evaluation.
 17. **"How accurate is the Tamil?"** Only quote measured numbers (character error rate and answer accuracy from `eval/run_eval.py`, with the date and "adult speakers"). If not measured: **"We've built the harness; we haven't measured on real recordings yet, so I won't quote a number."**
 18. **"What if she mixes Tamil and English, or speaks a dialect?"** Saaras is built for Indian-language speech and has a `codemix` mode we planned to compare with `transcribe`. The server can also send key terms (கணக்கு, ITI, DMLT) to help. It's a switch, `STT_KEYTERMS`, off until we've measured it. The AI is told that students mix Tamil and English with informal spelling. If the model is unsure, nothing is highlighted and she taps.
 19. **"What if the AI replies with garbage or goes down?"** The reply must be valid JSON with one of that question's option ids; anything else is rejected. Then a keyword match on the transcript is the fallback. If speech-to-text fails, the app says so and she taps. **Tapping always works.**
@@ -291,7 +311,7 @@ The "private" rule refuses group lists by caste, income or gender before the AI 
 ## B8. Gotchas (stay calm, be honest)
 
 54. **"Your dashboard shows 22 of 25. Is that real data?"** **No, it's a sample class.** Kavya's phone is the live row. We use no real student data.
-55. **"The voice says 'simulated'. So it doesn't work?"** The pipeline is built and tested; today's run is simulated because [the key wasn't live / to save credit]. Then show tapping, which is the core path anyway.
+55. **"The voice says 'simulated'. So it doesn't work?"** Only if you switched back to simulated mode: "We kept voice simulated to protect the live demo. The real Sarvam pipeline is built and tested in code, and tapping is the core path anyway." Then show tapping. If real voice failed live: "It needs a good signal here; tapping always works."
 56. **"Can't the student just lie to get 'eligible'?"** She can, the same as on any paper form. Eligibility is confirmed with documents when applying through official channels. We help her get ready; we don't grant anything.
 57. **"Isn't a picture PIN insecure?"** It's a soft lock for a shared family phone, and we say so. It stops casual snooping by siblings, and guessing is slowed.
 58. **"Why not ChatGPT?"** We need Indian-language speech and a provider that fits Indian data rules. More importantly, the AI is deliberately small in this system: speech understanding and teacher Q&A only.
@@ -308,6 +328,7 @@ The "private" rule refuses group lists by caste, income or gender before the AI 
 |---|---|
 | Teacher page "Could not reach the server" | The free server is waking: wait about a minute. Open `/teacher` 15 minutes before presenting. |
 | Voice fails or is slow | "Voice needs a signal; tapping always works." Tap the picture. |
+| Voice errors on every try | Switch back to simulated: Render dashboard → openpath → Environment → set `FAKE_SARVAM` to `1` → Save. It redeploys in about a minute. Or ask Claude to switch back. |
 | Phone shows an old look or old behaviour | Reload the app twice (the version is in Settings: should be op-v10). |
 | Kavya's row didn't update | Check the phone says "Synced". Is the teacher page the front tab? (Background tabs refresh once a minute.) |
 | Need a clean start | Reset demo on the teacher page (clears the phones too), or on the phone with the demo passcode saved. |
@@ -318,6 +339,7 @@ The "private" rule refuses group lists by caste, income or gender before the AI 
 
 - [x] **Real voice switched on** (29 Nov, 15:40): the key is on Render and `FAKE_SARVAM=0`.
 - [ ] **Run the real voice test** (C3). If it fails and can't be fixed in time, set `FAKE_SARVAM` back to 1. The app labels the result honestly either way.
+- [ ] **At minimum, a 30-second voice check** before recording the video and again before presenting: as Kavya, speak one answer. Words in quotes with no "(simulated voice)" means it works. An error means switch back (C1).
 - [ ] If voice is real: record and run the eval (40 samples, adults) so you can quote a number, or decide not to quote one.
 - [ ] Optional: choose `TTS_SPEAKER` and run `scripts/gen_audio.py` (about ₹4) so the questions are read aloud.
 - [ ] Full run on the demo phone: install, demo family, Kavya, airplane mode, sync, Checks.

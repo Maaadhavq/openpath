@@ -123,8 +123,8 @@ Each path card has the route, a short story from someone like her, and a place t
 | Thing | Status on 29 Nov | What to say |
 |---|---|---|
 | Rules, paths, plan, offline use, privacy, sync, teacher workspace, Ask's rule answers, family sign-in, reset | **Real and live**, covered by 134 automated tests | "Built and tested." |
-| Voice on the live server | **Simulated** (`FAKE_SARVAM=1`, no API key on Render yet). The app honestly shows "(simulated voice)". | "The Sarvam pipeline is built and tested against the API format; tonight it runs in simulated mode." **Switch to real voice before the demo** if the key is ready (section C2). |
-| Ask's free-text answers through Sarvam-105B | Built and tested with Sarvam mocked; **not run against the real API** | Same as voice. Rule answers (most questions) need no AI. |
+| Voice on the live server | **Switched to real Sarvam on 29 Nov, 15:40** (`FAKE_SARVAM=0`, key on Render; `/api/health` shows `"fake": false`). **The first test from a phone is still to do** (card in section C3). | After a passing test: "Real Tamil voice: Saaras v4 and Sarvam-105B." If it fails and can't be fixed in time: switch back to simulated, and the app shows "(simulated voice)". |
+| Ask's free-text answers through Sarvam-105B | Real since the same switch; **not yet tried** | Rule answers (most questions) need no AI. |
 | Measured Tamil accuracy (character error rate, answer accuracy, latency) | **Not measured.** No recordings yet, so the Checks tab says "Not measured yet". | Don't quote accuracy. "The evaluation harness is built; we record 40 adult samples and run it." If you ran it, quote the date and say "adult speakers". |
 | Fixed Tamil audio clips (questions read aloud by Bulbul) | **Not generated** (needs the key and a chosen voice) | "Generated once with Bulbul for about ₹4 and shipped with the app." Only say "done" if they are. |
 | Pudhumai Penn and Tamil Pudhalvan conditions | From news reports | "Being checked against the government orders by Joshnavi." |
@@ -316,10 +316,62 @@ The "private" rule refuses group lists by caste, income or gender before the AI 
 
 ## C2. Before Monday (checklist)
 
-- [ ] **Decide on real voice.** Add `SARVAM_API_KEY` on Render, set `FAKE_SARVAM=0`, redeploy, and test one Tamil answer. If it fails, set it back to 1. The app labels the result honestly either way.
+- [x] **Real voice switched on** (29 Nov, 15:40): the key is on Render and `FAKE_SARVAM=0`.
+- [ ] **Run the real voice test** (C3). If it fails and can't be fixed in time, set `FAKE_SARVAM` back to 1. The app labels the result honestly either way.
 - [ ] If voice is real: record and run the eval (40 samples, adults) so you can quote a number, or decide not to quote one.
 - [ ] Optional: choose `TTS_SPEAKER` and run `scripts/gen_audio.py` (about ₹4) so the questions are read aloud.
 - [ ] Full run on the demo phone: install, demo family, Kavya, airplane mode, sync, Checks.
 - [ ] The demo passcode is saved in the phone's Settings; the class code is ready on the laptop.
 - [ ] Open `/teacher` 15 minutes early; mirror the phone with scrcpy.
 - [ ] Everyone reads A8 (real vs simulated) and B8 (gotchas).
+
+## C3. Real voice test card
+
+**Before you start**
+- Open the teacher page on the laptop first. It wakes the free server; the first call after a sleep can take a minute.
+- On the phone:
+  - reload the app
+  - check that the **demo passcode is saved in Settings** (otherwise voice says "Enter the demo passcode in Settings")
+  - allow the microphone when Chrome asks
+- A quiet room for round 1. Speak normally for 2–5 seconds, then tap **Stop**.
+- Cost: about ₹0.1 per answer, so the whole card costs about ₹1 of the ₹100 credit.
+
+**Round 1: the demo lines (all three must pass).** Open the demo family, then Kavya (sun, leaf, star).
+
+| Question on screen | Say | The picture that should light up |
+|---|---|---|
+| What work do you often do at home or at the shop? | நான் எங்க கடையில கணக்கு எழுதுவேன் | Writing the accounts (கணக்கு எழுதுவது) |
+| What do you like at school? | எனக்கு அறிவியல் ரொம்ப பிடிக்கும் | Science (அறிவியல்) |
+| How do you like to work? | மத்தவங்களுக்கு உதவி செய்யப் பிடிக்கும் | Helping people (மக்களுக்கு உதவுவது) |
+
+**A pass looks like this:**
+- your words appear in quotes, **with no "(simulated voice)"**
+- the right picture lights up
+- the app asks you to confirm
+- you tap the picture to confirm
+
+**Round 2: understanding, not just keywords (nice to have).** On the Skills screen, tap **Answer again** to start the questions over.
+
+| Question | Say | Expect |
+|---|---|---|
+| Home or shop | எங்க தோட்டத்துல வேலை செய்வேன் | Field and garden work |
+| School | எனக்கு கணக்கு பாடம் தான் பிடிக்கும் | Maths: the same word கணக்கு as round 1, but this question means the subject |
+| How you work | I like making things with my hands | With my hands (English works too) |
+| Any question | தெரியல | Nothing lights up, and the app says "I didn't catch that. Tap the closest picture." |
+
+**Ask OpenPath on the laptop:**
+- "Who needs help this week?" comes back instantly from the rules, with no AI.
+- "How should I talk to parents about ITI?" should come back as a written answer from Sarvam-105B.
+
+**What the server log shows** (Render logs, no audio or words ever logged):
+
+| Log line | Meaning |
+|---|---|
+| `talk ok … source=llm` with `stt_ms`, `llm_ms`, `total_ms` | Working; the timings are your latency numbers |
+| `talk ok … source=keywords llm_error=…` | Speech worked, but the AI's reply was unusable or timed out; the keyword match saved it |
+| `talk stt_failed … status=401` or `403` | The key was rejected: check `SARVAM_API_KEY` on Render (no spaces), and the credit |
+| `talk stt_failed … status=400` or `422` | Sarvam rejected the request format: a code fix |
+| `talk stt_failed … kind=timeout` | Sarvam was slow: try again; if it repeats, switch back |
+| `ask source=llm` | Ask's AI answered |
+
+**Decision:** if round 1 passes 3 of 3, keep real voice for Monday. If it fails and can't be fixed in time, switch back to simulated (`FAKE_SARVAM=1`) and say "Voice needs a signal; tapping always works."

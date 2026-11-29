@@ -6,6 +6,7 @@
 const QUEUE = 'op.queue', LAST = 'op.lastQueued', AT = 'op.syncedAt', SEEN = 'op.resetSeen';
 const FIELDS = ['step', 'path', 'plan_done', 'blocker', 'weeks', 'next_task', 'name'];
 let onRemoteReset = function(){}, onVoiceAvailabilityChanged = function(){};
+let familyTokenFor = function(){ return null; }, onFamilyAuthError = function(){};
 let publicVoice = false, checking = false, again = false;
 let failed = false, sending = false, timer = null, retry = null, fails = 0;
 
@@ -20,6 +21,8 @@ function uuid(){
 export function initSync(opts){
   onRemoteReset = (opts && opts.onRemoteReset) || onRemoteReset;
   onVoiceAvailabilityChanged = (opts && opts.onVoiceAvailabilityChanged) || onVoiceAvailabilityChanged;
+  familyTokenFor = (opts && opts.familyTokenFor) || familyTokenFor;
+  onFamilyAuthError = (opts && opts.onFamilyAuthError) || onFamilyAuthError;
   window.addEventListener('online', function(){ failed = false; fails = 0; flush(); checkReset(); });
   document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') { flush(); checkReset(); } });
   window.addEventListener('pageshow', function(){ flush(); checkReset(); });
@@ -49,24 +52,33 @@ export function checkReset(){
 }
 
 // Adds a snapshot unless it is the same as the last one queued.
-export function enqueue(student, progress, name){
+export function enqueue(student, progress, name, family){
   var p = { step: progress.step, path: progress.path, plan_done: progress.plan_done, blocker: progress.blocker,
     weeks: progress.weeks || null, next_task: progress.next_task || null, name: name || null };
   var last = load(LAST, null);
-  if (last && last.student === student && FIELDS.every(function(k){ return JSON.stringify(last[k] == null ? null : last[k]) === JSON.stringify(p[k]); })) return false;
+  if (last && last.student === student && (last.family || null) === (family || null) &&
+      FIELDS.every(function(k){ return JSON.stringify(last[k] == null ? null : last[k]) === JSON.stringify(p[k]); })) return false;
   var ev = { event_id: uuid(), student: student, ts: new Date().toISOString(), step: p.step, path: p.path, plan_done: p.plan_done, blocker: p.blocker };
   if (p.weeks) ev.weeks = p.weeks;
   if (p.next_task) ev.next_task = p.next_task;
   if (p.name) ev.name = p.name;
+  if (family) ev.family = family;
   var q = load(QUEUE, []); q.push(ev); save(QUEUE, q);
-  save(LAST, { student: student, step: p.step, path: p.path, plan_done: p.plan_done, blocker: p.blocker, weeks: p.weeks, next_task: p.next_task, name: p.name });
+  save(LAST, { student: student, step: p.step, path: p.path, plan_done: p.plan_done, blocker: p.blocker, weeks: p.weeks, next_task: p.next_task, name: p.name, family: family || null });
   if (navigator.onLine !== false && !sending) setTimeout(flush, 0);   // send right away when online, so the teacher view stays live
   return true;
 }
 
 function queueCount(){ return load(QUEUE, []).length; }
 export function netFailed(){ return failed; }
-export function clearQueue(){ save(QUEUE, null); save(LAST, null); save(AT, null); }
+export function clearQueue(keepRolls){
+  var keep = new Set(keepRolls || []);
+  var remaining = load(QUEUE, []).filter(function(e){ return keep.has(e.student); });
+  save(QUEUE, remaining.length ? remaining : null);
+  var last = load(LAST, null);
+  save(LAST, last && keep.has(last.student) ? last : null);
+  save(AT, null);
+}
 
 function retrySoon(){
   if (retry) return;
@@ -78,15 +90,23 @@ export function flush(){
   if (sending || navigator.onLine === false) return Promise.resolve();
   var q = load(QUEUE, []);
   if (!q.length) return Promise.resolve();
+  var family = q[0].family || null;
+  var batch = q.filter(function(e){ return (e.family || null) === family; }).slice(0, 50);
+  var token = family ? familyTokenFor(family) : null;
+  if (family && !token) { onFamilyAuthError(family); return Promise.resolve(); }
   sending = true;
-  var batch = q.slice(0, 50), ctl = new AbortController(), stop = setTimeout(function(){ ctl.abort(); }, 30000);
-  return fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events: batch }), signal: ctl.signal })
+  var ctl = new AbortController(), stop = setTimeout(function(){ ctl.abort(); }, 30000);
+  var headers = { 'Content-Type': 'application/json' };
+  if (token) headers['X-Family-Token'] = token;
+  return fetch('/api/sync', { method: 'POST', headers: headers, body: JSON.stringify({ events: batch }), signal: ctl.signal })
     .then(function(r){
+      if (r.status === 401 && family) { onFamilyAuthError(family); failed = true; fails++; return null; }
       if (r.status === 422) { console.warn('sync: the server rejected a batch; dropping it'); return { accepted: batch.map(function(e){ return e.event_id; }), duplicates: [] }; }
       if (!r.ok) throw new Error('sync ' + r.status);
       return r.json();
     })
     .then(function(j){
+      if (!j) return;
       var gone = new Set((j.accepted || []).concat(j.duplicates || []));
       save(QUEUE, load(QUEUE, []).filter(function(e){ return !gone.has(e.event_id); }));
       save(AT, new Date().toISOString());

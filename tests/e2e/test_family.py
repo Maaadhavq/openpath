@@ -1,5 +1,6 @@
 """Student sign-in: welcome page -> family by phone number -> that family's students -> picture PIN.
-School and family details are filled in while adding a student. The phone number never leaves the phone."""
+School and family details are filled in while adding a student. Demo family numbers stay local; the Ranjan
+account sends its phone only for server sign-in and stores the returned family token on the device."""
 from __future__ import annotations
 
 from helpers import open_app
@@ -67,4 +68,20 @@ def test_family_by_phone_number(browser, server, shot):
 
     page.wait_for_timeout(500)
     assert bodies and not any("9840012345" in b or "Selvam" in b for b in bodies), "the family number or name left the phone"
+    ctx.close()
+
+
+def test_ranjan_family_accepts_its_server_account(browser, server):
+    ctx = browser.new_context(viewport=PHONE, device_scale_factor=1)
+    page = ctx.new_page()
+    open_app(page, server)
+    page.fill("#famPhone", "1234567890")
+    page.click("[data-act=fam-open]")
+    page.wait_for_selector("text=Ranjan")
+    body = page.inner_text("#phBody")
+    assert "10-digit" not in body and "10 இலக்க" not in body
+    page.wait_for_function("""() => {
+        const families = JSON.parse(localStorage.getItem('op.families') || '[]');
+        return families.some(f => f.phone === '1234567890' && f.serverId && f.token);
+    }""")
     ctx.close()

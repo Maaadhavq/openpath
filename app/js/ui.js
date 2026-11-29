@@ -5,7 +5,7 @@ import { esc, joinL, catL, STR } from './strings.js';
 import { runChecks, lastChecks, measureAppSize } from './checks.js';
 import { initAudio, playClips, stopClips, speakText, stopSpeech } from './audio.js';
 import { startRecording, stopRecording, cancelRecording, isRecording, sendTalk } from './voice.js';
-import { initSync, enqueue, clearQueue, netFailed, noteReset, isPublicVoice, checkReset } from './sync.js';
+import { initSync, enqueue, clearQueue, flush, netFailed, noteReset, isPublicVoice, checkReset } from './sync.js';
 
 const KAVYA_ROLL = '10B-07';      // Kavya's roll number in class 10-B
 let APP_VERSION = null;           // the service-worker cache name, e.g. op-v3
@@ -71,16 +71,49 @@ S = freshState();
 // Students who joined on this phone: [{ roll, name, pin }]. The first name goes to the teacher with her progress; the PIN stays here.
 function joined(){ return recall('op.students') || []; }
 function joinedStudent(roll){ return joined().filter(function(x){ return x.roll === roll; })[0] || null; }
-// Families on this phone. A phone number names the family: it stays on this phone and is never sent. It is not checked
-// (there is no SMS offline), so each student's picture PIN is still what keeps her profile private.
+// Families on this phone. The Ranjan family has a server account: the phone is sent only at sign-in and stored there
+// as a keyed HMAC, never raw. Other demo families stay local, and the picture PIN still protects each profile.
 var DEMO_FAMILY = '9876543210';
+var RANJAN_FAMILY = '1234567890';
 function families(){ return recall('op.families') || []; }
-function familyOf(phone){ if (!phone) return null; if (phone === DEMO_FAMILY) return { phone:DEMO_FAMILY, demo:true }; return families().filter(function(f){ return f.phone === phone; })[0] || null; }
-function cleanPhone(v){ var d = String(v || '').replace(/\D/g, ''); if (d.length === 12 && d.indexOf('91') === 0) d = d.slice(2); if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1); return /^[6-9]\d{9}$/.test(d) ? d : null; }
+function familyOf(phone){
+  if (!phone) return null;
+  if (phone === DEMO_FAMILY) return { phone:DEMO_FAMILY, demo:true };
+  var saved = families().filter(function(f){ return f.phone === phone; })[0] || null;
+  if (phone === RANJAN_FAMILY) return saved || { phone:RANJAN_FAMILY, name:'Ranjan', protected:true };
+  return saved;
+}
+function cleanPhone(v){ var d = String(v || '').replace(/\D/g, ''); if (d.length === 12 && d.indexOf('91') === 0) d = d.slice(2); if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1); return /^\d{10}$/.test(d) ? d : null; }
 function maskPhone(p){ return '•••••• ' + p.slice(6); }
 function familyName(f){ return f.demo ? L('காவ்யாவின் குடும்பம்', 'Kavya’s family') : f.name ? L(f.name + ' குடும்பம்', 'The ' + f.name + ' family') : L('குடும்பம் ' + maskPhone(f.phone), 'Family ' + maskPhone(f.phone)); }
 // Students who joined before families existed belong to the demo family.
 function familyStudents(phone){ return joined().filter(function(x){ return (x.family || DEMO_FAMILY) === phone; }); }
+function familyTokenFor(id){
+  var fam = families().filter(function(f){ return f.serverId === id; })[0];
+  return fam && fam.token ? fam.token : null;
+}
+function queueFamilySnapshots(familyId){
+  familyStudents(RANJAN_FAMILY).forEach(function(student){
+    var saved = recall('op.state.' + student.roll);
+    if (!student.roll || !saved) return;
+    enqueue(student.roll, progressOf(saved.answers || {}, saved.path || null, saved.plan || null, saved.done || {}, saved.profile || blankProfile()), student.name || null, familyId);
+  });
+}
+function serverFamily(phone){
+  if (phone !== RANJAN_FAMILY) return Promise.resolve(null);
+  return fetch('/api/family/login', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ phone:phone }) })
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(d){
+      if (!d || !d.id || !d.token) return null;
+      var list = families().filter(function(f){ return f.phone !== phone; });
+      list.push({ phone:phone, name:d.name || 'Ranjan', serverId:d.id, token:d.token });
+      store('op.families', list);
+      queueFamilySnapshots(d.id);
+      flush();
+      render();
+      return d;
+    }).catch(function(){ return null; });
+}
 function val(id){ var e = document.getElementById(id); return e ? e.value : ''; }
 function rollOf(who){ return who === 'kavya' ? KAVYA_ROLL : /^10B-\d{2}$/.test(who || '') ? who : null; }
 function pinOf(who){ if (PIN_CODE[who]) return PIN_CODE[who]; var x = joinedStudent(who); return x ? x.pin : null; }
@@ -263,7 +296,7 @@ function scrWelcome(){
   var F = S.fam || { step:'enter', phone:'', name:'', msg:null };
   if (F.step === 'new') {
     return '<div class="stack"><h2 class="h">' + text(L('புதிய குடும்பம்','New family')) + '</h2>' +
-      '<p class="note">' + text(L('குடும்ப போன் எண் இந்த போனில் உங்கள் குடும்பத்தைக் குறிக்கும். அது எங்கும் அனுப்பப்படாது.','Your family’s phone number marks your family on this phone. It is never sent anywhere.')) + '</p>' +
+      '<p class="note">' + text(L('குடும்ப போன் எண் உள்நுழைவுக்காக சேவையகத்திற்கு அனுப்பப்படும்; சேவையகம் அதை மறைக்கப்பட்ட வடிவில் மட்டுமே சேமிக்கும்.','The family phone number is sent for sign-in; the server stores only a protected hash.')) + '</p>' +
       '<div class="field"><label class="label" for="famPhone">' + text(L('குடும்ப போன் எண்','Family phone number')) + '</label><input class="inp" id="famPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="off" value="' + esc(F.phone || '') + '"></div>' +
       '<div class="field"><label class="label" for="famName">' + text(L('குடும்பப் பெயர் (விருப்பம்)','Family name (optional)')) + '</label><input class="inp" id="famName" maxlength="24" autocomplete="off" value="' + esc(F.name || '') + '"></div>' +
       (F.msg ? '<p class="warn">' + text(F.msg) + '</p>' : '') +
@@ -274,7 +307,7 @@ function scrWelcome(){
     '<p class="note intro">' + text(L('உனக்கான வேலைப் பாதைகள், 4 வாரத் திட்டம், உதவித்தொகைகள். இணையம் தேவையில்லை.','Explore career paths, a 4-week plan, and scholarships. Works offline.')) + '</p>' +
     '<div class="field"><label class="label" for="famPhone">' + text(L('குடும்ப போன் எண்','Family phone number')) + '</label><div class="row"><input class="inp" id="famPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="off" value="' + esc(F.phone || '') + '"><button class="btn" data-act="fam-open">' + text(L('திற','Open')) + '</button></div>' +
     (F.msg ? '<p class="warn" role="alert">' + text(F.msg) + '</p>' : '') +
-    '<p class="hint">' + text(L('இந்த எண் இந்த போனில் மட்டுமே இருக்கும்.','This number stays on this phone.')) + '</p></div>' +
+    '<p class="hint">' + text(L('இந்த எண் உள்நுழைவுக்காக அனுப்பப்படும்; சேவையகம் அதை மறைக்கப்பட்ட வடிவில் மட்டுமே சேமிக்கும்.','This number is sent for sign-in; the server stores only a protected hash.')) + '</p></div>' +
     '<div class="family-links"><button class="link" data-act="fam-new">' + text(F.missing ? L('இந்த எண்ணுடன் புதிய குடும்பம்','New family with this number') : L('புதிய குடும்பம்','New family')) + '</button>' +
     '<button class="link" data-act="fam-demo">' + text(L('மாதிரிக் குடும்பத்தைத் திற','Open the demo family')) + '</button></div></div>';
 }
@@ -664,7 +697,8 @@ function queueProgress(){
   var roll = rollOf(S.who);
   if (!roll || !S.user) return;
   var rec = S.who === 'kavya' ? null : joinedStudent(S.who);
-  enqueue(roll, progressOf(S.answers, S.path, S.plan, S.done, S.profile), rec && rec.name ? rec.name : null);
+  var fam = familyOf(S.family);
+  enqueue(roll, progressOf(S.answers, S.path, S.plan, S.done, S.profile), rec && rec.name ? rec.name : null, fam && fam.serverId);
 }
 
 /* ---------------- voice ---------------- */
@@ -858,15 +892,34 @@ document.addEventListener('click', function(ev){
     return;
   }
 });
-// Clears this phone's demo data: every profile's progress, students who joined here, and the sync queue. Settings stay.
+// Clears this phone's demo data, but keeps the protected Ranjan family, its students, photos and queued updates.
 function resetLocal(){
   cancelRecording(); stopClips(); resetVoice();
-  try { Object.keys(localStorage).forEach(function(k){ if (k.startsWith('op.state.') || k.startsWith(PHOTO_PREFIX)) localStorage.removeItem(k); }); } catch (e) {}
-  store('op.students', null); store('op.families', null); store('op.family', null);
-  clearQueue();
+  var keepStudents = joined().filter(function(x){ return (x.family || DEMO_FAMILY) === RANJAN_FAMILY; });
+  var keepRolls = keepStudents.map(function(x){ return x.roll; }).filter(Boolean);
+  var keepPhotos = {};
+  keepStudents.forEach(function(x){ if (x.photoId) keepPhotos[PHOTO_PREFIX + x.photoId] = true; });
+  try {
+    Object.keys(localStorage).forEach(function(k){
+      if (k.startsWith('op.state.')) {
+        if (keepRolls.indexOf(k.slice('op.state.'.length)) < 0) localStorage.removeItem(k);
+      } else if (k.startsWith(PHOTO_PREFIX) && !keepPhotos[k]) {
+        localStorage.removeItem(k);
+      }
+    });
+  } catch (e) {}
+  var keepFamilies = families().filter(function(f){ return f.phone === RANJAN_FAMILY; });
+  store('op.students', keepStudents.length ? keepStudents : null);
+  store('op.families', keepFamilies.length ? keepFamilies : null);
+  store('op.family', S.family === RANJAN_FAMILY ? RANJAN_FAMILY : null);
+  clearQueue(keepRolls);
   S = freshState(); render();
+  if (S.family === RANJAN_FAMILY) serverFamily(RANJAN_FAMILY);
 }
-function openFamily(ph){ S.family = ph; store('op.family', ph); S.fam = null; S.who = null; S.reg = null; S.pin = []; render(); }
+function openFamily(ph){
+  S.family = ph; store('op.family', ph); S.fam = null; S.who = null; S.reg = null; S.pin = []; render();
+  if (ph === RANJAN_FAMILY) serverFamily(ph);
+}
 document.addEventListener('change', function(ev){
   var el = ev.target; if (el.dataset && el.dataset.act === 'task') { S.done[el.dataset.id] = el.checked; render(); }
   if (el.id === 'profilePhoto' && el === document.getElementById('profilePhoto') && S.photoSession) {
@@ -884,11 +937,14 @@ function boot(){
     runChecks();
     render();
     initSync({
+      familyTokenFor:familyTokenFor,
+      onFamilyAuthError:function(){ serverFamily(RANJAN_FAMILY); },
       onRemoteReset:function(){
-        resetLocal(); toast(L('ஆசிரியர் டெமோவை மீட்டமைத்தார். இந்த போன் புதிதாகத் தொடங்குகிறது.', 'The teacher reset the demo. This phone starts fresh.'));
+        resetLocal(); toast(L('ஆசிரியர் டெமோவை மீட்டமைத்தார். ரஞ்சன் குடும்பம் அப்படியே வைக்கப்பட்டது.', 'The teacher reset the demo. The Ranjan family was kept.'));
       },
       onVoiceAvailabilityChanged:function(){ if (S.sheet === 'settings') renderSheet(); }
     });
+    if (S.family === RANJAN_FAMILY) serverFamily(RANJAN_FAMILY);
     initAudio();
     fetch('/data/eval_results.json', { cache:'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){ EVAL = j; if (S.panel === 'checks' || S.screen === 'checks') render(); }).catch(function(){});
     registerSW();

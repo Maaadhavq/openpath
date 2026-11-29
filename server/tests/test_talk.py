@@ -137,15 +137,6 @@ def test_debug_usage_only_with_header(client, sarvam):
     assert j["usage"]["audio_seconds"] == 1.5
 
 
-def test_simulated_voice_skips_sarvam(client, sarvam):
-    r = talk(client, headers={"X-OpenPath-Simulate": "1"})
-    assert r.status_code == 200, r.text
-    j = r.json()
-    assert j["fake"] is True and j["suggestion"]["option_id"] == "accounts"
-    assert j["suggestion"]["source"] == "fake"
-    assert not sarvam.calls
-
-
 def test_wrong_passcode(client, sarvam):
     stt = sarvam.post("/speech-to-text")
     assert talk(client, passcode="000000").status_code == 401

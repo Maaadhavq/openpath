@@ -47,24 +47,6 @@ def test_speak_suggests_and_tap_confirms(page, server, shot):
     assert posted[0].headers.get("x-demo-passcode") == PASSCODE
 
 
-def test_simulated_voice_skips_microphone(page, server):
-    open_app(page, server)
-    set_passcode(page, PASSCODE)
-    unlock_kavya(page)
-    page.evaluate("""() => { window.__mic = 0; const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-      navigator.mediaDevices.getUserMedia = (...a) => { window.__mic++; return g(...a); }; }""")
-    page.locator('[data-act=settings]').filter(visible=True).click()
-    dialog = page.get_by_role('dialog', name='Settings')
-    dialog.get_by_role('switch', name='Simulated voice (no microphone)').click()
-    dialog.get_by_role('button', name='Close').click()
-    with page.expect_request('**/api/talk') as request:
-        page.click('[data-act=speak][data-q=home]')
-    page.wait_for_selector('.tile.suggested[data-o=accounts]')
-    assert request.value.headers.get('x-openpath-simulate') == '1'
-    assert page.evaluate('window.__mic') == 0
-    assert '(simulated voice)' in page.inner_text('.heard')
-
-
 def test_wrong_passcode_asks_for_it(page, server):
     open_app(page, server)
     set_passcode(page, "111111")

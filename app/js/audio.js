@@ -13,6 +13,24 @@ export function initAudio(){
 }
 export function hasClip(key){ return !!(index && index.has(key)); }
 
+// The demo's simulated voice: the device's own TTS, used when a story has no recorded clip.
+export function speakText(text, lang){
+  if (!text || !('speechSynthesis' in window)) return false;
+  try {
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = lang === 'ta' ? 'ta-IN' : 'en-IN';
+    u.rate = 0.92;
+    u.pitch = 1;
+    window.speechSynthesis.speak(u);
+    return true;
+  } catch (e) { return false; }
+}
+export function stopSpeech(){
+  if (!('speechSynthesis' in window)) return;
+  try { window.speechSynthesis.cancel(); } catch (e) {}
+}
+
 // Plays the clips that exist, in order. Returns how many will play.
 export function playClips(keys){
   stopClips();
@@ -32,4 +50,5 @@ function next(){
 export function stopClips(){
   queue = [];
   if (el) { try { el.pause(); } catch (e) {} }
+  stopSpeech();
 }

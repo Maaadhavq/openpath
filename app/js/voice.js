@@ -105,22 +105,13 @@ export function encodeWav(samples, rate){
   return new Blob([buf], { type: 'audio/wav' });
 }
 
-// A valid silent WAV for demo simulation. The server returns its canned result instead of calling Sarvam.
-export function silentWav(seconds){
-  const n = Math.max(1, Math.round((seconds || 1) * RATE));
-  return encodeWav(new Float32Array(n), RATE);
-}
-
 // Sends only the audio and the question id. Times out after 15 s. Errors carry .status (0 for network).
-export function sendTalk(wav, questionId, passcode, simulate){
+export function sendTalk(wav, questionId, passcode){
   const fd = new FormData();
   fd.append('audio', wav, 'answer.wav');
   fd.append('question_id', questionId);
-  const headers = {};
-  if (passcode) headers['X-Demo-Passcode'] = passcode;
-  if (simulate) headers['X-OpenPath-Simulate'] = '1';
   const ctl = new AbortController(), timer = setTimeout(function(){ ctl.abort(); }, 15000);
-  return fetch('/api/talk', { method: 'POST', body: fd, headers: headers, signal: ctl.signal })
+  return fetch('/api/talk', { method: 'POST', body: fd, headers: passcode ? { 'X-Demo-Passcode': passcode } : {}, signal: ctl.signal })
     .then(function(r){
       clearTimeout(timer);
       if (!r.ok) { const e = new Error('talk ' + r.status); e.status = r.status; throw e; }

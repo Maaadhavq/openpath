@@ -3,13 +3,14 @@ import { CHECKED, L, SKILL, QUESTIONS, PATHS, PATH, loadData, skillsFrom, recomm
   DOCS, relevantMissing, makePlan, upcomingDates, nextDecision, blankProfile, KAVYA, clone, progressOf, CLASSMATES } from './engine.js';
 import { esc, joinL, catL, STR } from './strings.js';
 import { runChecks, lastChecks, measureAppSize } from './checks.js';
-import { initAudio, playClips, stopClips } from './audio.js';
-import { startRecording, stopRecording, cancelRecording, isRecording, sendTalk, silentWav } from './voice.js';
+import { initAudio, playClips, stopClips, speakText, stopSpeech } from './audio.js';
+import { startRecording, stopRecording, cancelRecording, isRecording, sendTalk } from './voice.js';
 import { initSync, enqueue, clearQueue, netFailed, noteReset, isPublicVoice, checkReset } from './sync.js';
 
 const KAVYA_ROLL = '10B-07';      // Kavya's roll number in class 10-B
 let APP_VERSION = null;           // the service-worker cache name, e.g. op-v3
 let EVAL = null;                  // data/eval_results.json, if it exists
+let roleChosen = false;            // desktop landing: student chosen in this page load
 
 /* ---------------- icons ---------------- */
 var ICON = {
@@ -40,12 +41,12 @@ var ICON = {
 function ic(name){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[name] + '</svg>'; }
 
 var PIN_SVG = {
-  sun:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="9" fill="var(--mambazham)"/><path d="M24 5v6M24 37v6M5 24h6M37 24h6M10.6 10.6l4.2 4.2M33.2 33.2l4.2 4.2M10.6 37.4l4.2-4.2M33.2 14.8l4.2-4.2" stroke="var(--mambazham)" stroke-width="3" stroke-linecap="round" fill="none"/></svg>',
-  star:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6l5.3 11.6 12.7 1.3-9.5 8.6 2.7 12.5L24 33.6 12.8 40l2.7-12.5L6 18.9l12.7-1.3z" fill="var(--mayil)"/></svg>',
-  leaf:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 38C10 20 22 9 40 8c0 18-11 30-30 30z" fill="var(--ilai)"/><path d="M12 36 32 16" stroke="var(--maavu)" stroke-width="2.5" fill="none"/></svg>',
-  fish:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 24c6-9 18-12 28-4l8-6v20l-8-6C24 36 12 33 6 24z" fill="var(--mai)"/><circle cx="16" cy="22" r="2" fill="var(--maavu)"/></svg>',
-  moon:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 6a18 18 0 1 0 12 30A15 15 0 0 1 30 6z" fill="var(--muted)"/></svg>',
-  flower:'<svg viewBox="0 0 48 48" aria-hidden="true"><g fill="var(--mambazham)"><circle cx="24" cy="13" r="7"/><circle cx="35" cy="22" r="7"/><circle cx="31" cy="35" r="7"/><circle cx="17" cy="35" r="7"/><circle cx="13" cy="22" r="7"/></g><circle cx="24" cy="26" r="5" fill="var(--mayil)"/></svg>'
+  sun:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="9" fill="currentColor"/><path d="M24 5v6M24 37v6M5 24h6M37 24h6M10.6 10.6l4.2 4.2M33.2 33.2l4.2 4.2M10.6 37.4l4.2-4.2M33.2 14.8l4.2-4.2" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/></svg>',
+  star:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6l5.3 11.6 12.7 1.3-9.5 8.6 2.7 12.5L24 33.6 12.8 40l2.7-12.5L6 18.9l12.7-1.3z" fill="currentColor"/></svg>',
+  leaf:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 38C10 20 22 9 40 8c0 18-11 30-30 30z" fill="currentColor"/><path d="M12 36 32 16" stroke="var(--maavu)" stroke-width="2.5" fill="none"/></svg>',
+  fish:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 24c6-9 18-12 28-4l8-6v20l-8-6C24 36 12 33 6 24z" fill="currentColor"/><circle cx="16" cy="22" r="2" fill="var(--maavu)"/></svg>',
+  moon:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 6a18 18 0 1 0 12 30A15 15 0 0 1 30 6z" fill="currentColor"/></svg>',
+  flower:'<svg viewBox="0 0 48 48" aria-hidden="true"><g fill="currentColor"><circle cx="24" cy="13" r="7"/><circle cx="35" cy="22" r="7"/><circle cx="31" cy="35" r="7"/><circle cx="17" cy="35" r="7"/><circle cx="13" cy="22" r="7"/></g><circle cx="24" cy="26" r="5" fill="var(--mayil-tint)"/></svg>'
 };
 var PIN_NAME = { sun:L('சூரியன்','sun'), star:L('நட்சத்திரம்','star'), leaf:L('இலை','leaf'), fish:L('மீன்','fish'), moon:L('நிலா','moon'), flower:L('பூ','flower') };
 var PIN_CODE = { kavya:['sun','leaf','star'], anbu:['fish','moon','flower'] };
@@ -54,7 +55,6 @@ var PIN_CODE = { kavya:['sun','leaf','star'], anbu:['fish','moon','flower'] };
 var S;
 function store(k, v){ try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 function recall(k){ try { var v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch (e) { return null; } }
-function isSimVoice(){ return recall('op.simvoice') === true; }
 function localized(x){ return typeof x === 'string' ? x : x[S.lang]; }
 function text(x){ return esc(localized(x)); }
 function currentLanguage(){
@@ -109,7 +109,7 @@ function profileName(){
   return S.greet || L('ரோல் ' + rollOf(S.who).slice(4), S.user);
 }
 function profileAvatar(){
-  var photo = S.photoSession.photo;
+  var photo = S.photoSession ? S.photoSession.photo : null;
   var name = localized(profileName());
   var first = Intl.Segmenter ? new Intl.Segmenter(S.lang).segment(name).containing(0).segment : Array.from(name)[0];
   var initials = S.greet ? first.toLocaleUpperCase(S.lang) : rollOf(S.who).slice(4);
@@ -232,12 +232,30 @@ function toast(msg){
 }
 
 /* ---------------- phone screens ---------------- */
+function showRoleGate(){
+  var gate = document.getElementById('roleGate');
+  if (!gate) return;
+  var desktop = window.matchMedia('(min-width: 921px)').matches && !window.matchMedia('(display-mode: standalone)').matches;
+  var remembered = false;
+  try { remembered = sessionStorage.getItem('op.role') === 'student'; } catch (e) {}
+  var inUse = !!(S && (S.user || S.screen !== 'lock'));
+  if (roleChosen || remembered || inUse || !desktop) { gate.hidden = true; return; }
+  gate.innerHTML = '<div class="role-card">' +
+    '<img class="role-mark" src="/icons/openpath.svg" width="56" height="56" alt="">' +
+    '<p class="role-kicker">OpenPath</p>' +
+    '<h1>' + text(L('மாணவரா, ஆசிரியரா?','Student or teacher?')) + '</h1>' +
+    '<p class="role-lead">' + text(L('மாணவர் செயலி அல்லது ஆசிரியர் பலகை.','The student app or the teacher dashboard.')) + '</p>' +
+    '<div class="role-actions">' +
+      '<button class="role-choice" data-act="role-student">' + ic('compass') + '<b>' + text(L('நான் ஒரு மாணவர்','I am a student')) + '</b><span>' + text(L('பாதைகள், திட்டம், உதவி','Paths, plan and support')) + '</span></button>' +
+      '<button class="role-choice" data-act="role-teacher">' + ic('care') + '<b>' + text(L('நான் ஒரு ஆசிரியர்','I am a teacher')) + '</b><span>' + text(L('10-B வகுப்பு பலகை','Class 10-B dashboard')) + '</span></button>' +
+    '</div></div>';
+  gate.hidden = false;
+}
 function phTop(){
   return '<div class="ph-row"><div class="brand">' +
     '<img class="brand-mark" src="/icons/openpath.svg" width="28" height="28" alt="">' +
     'OpenPath</div>' +
     '<div class="ph-tools">' +
-    '<button class="iconbtn" data-act="lang" aria-label="' + text(L('ஆங்கிலத்துக்கு மாறு','Switch to Tamil')) + '">' + (S.lang === 'en' ? '<span lang="ta">தமிழ்</span>' : '<span lang="en">English</span>') + '</button>' +
     '<button class="iconbtn" data-act="settings" aria-label="' + text(STR.settings) + '">' + ic('gear') + '</button>' +
     (S.user ? '<button class="iconbtn" data-act="lock" aria-label="' + text(L('பூட்டி பயனரை மாற்று','Lock and switch user')) + '">' + ic('lock') + '</button>' : '') + '</div></div>';
 }
@@ -307,14 +325,14 @@ function scrRegister(){
     pinpad() + '<button class="link" data-act="reg-back">' + text(STR.back) + '</button></div>';
 }
 function voiceBlock(q){
-  var mine = V.qid === q.id, on = isOnline(), sim = isSimVoice(), h = '';
+  var mine = V.qid === q.id, on = isOnline(), h = '';
   if (!on && !(mine && V.state === 'recording')) {
     h += '<button class="speak" data-act="speak" data-q="' + q.id + '" aria-disabled="true">' + ic('mic') + text(STR.speak) + '</button>';
     return h + '<p class="vstate">' + text(STR.voiceOffline) + '</p>';
   }
   var rec = mine && V.state === 'recording', busy = mine && V.state === 'busy';
-  h += '<button class="speak' + (rec ? ' rec' : '') + '" data-act="speak" data-q="' + q.id + '"' + (busy ? ' aria-disabled="true"' : '') + ' aria-label="' + text(rec ? L('பதிவை நிறுத்து','Stop recording') : sim ? STR.simulate : L('குரலில் பதிலளி','Answer by voice')) + '">' +
-    ic(rec ? 'stop' : sim ? 'speaker' : 'mic') + text(rec ? STR.stop : sim ? STR.simulate : STR.speak) + '</button>';
+  h += '<button class="speak' + (rec ? ' rec' : '') + '" data-act="speak" data-q="' + q.id + '"' + (busy ? ' aria-disabled="true"' : '') + ' aria-label="' + text(rec ? L('பதிவை நிறுத்து','Stop recording') : L('குரலில் பதிலளி','Answer by voice')) + '">' +
+    ic(rec ? 'stop' : 'mic') + text(rec ? STR.stop : STR.speak) + '</button>';
   if (rec) h += '<p class="vstate">' + text(STR.recording) + ' <b id="vTimer">0:00</b></p>';
   else if (busy) h += '<p class="vstate">' + text(STR.understanding) + '</p>';
   else if (mine && V.state === 'result') {
@@ -412,7 +430,7 @@ function scrPaths(){
       '<div class="row"><span class="chip ' + (x.wild ? 'wild' : 'ok') + '">' + text(x.wild ? L('வித்தியாசமான வாய்ப்பு','Wildcard') : L('பொருத்தமானது','Good fit')) + '</span></div>' +
       '<span class="h3">' + text(p.name) + '</span><p class="meta">' + text(p.route) + '</p>' +
       (match.length ? '<p class="why">' + text(catL(L('பொருந்துவது: ','Matches: '), joinL(match))) + '</p>' : '<p class="why">' + text(L('நீ இன்னும் யோசிக்காத ஒரு வழி','A road you may not have thought about')) + '</p>') +
-      (S.story === p.id ? '<blockquote class="story">' + text(p.story) + '<small>' + text(L('இது ஒரு மாதிரிக் கதை. முன்னோட்டத் திட்டத்தில் உண்மைக் கதைகள் தமிழில் பதிவாகின்றன.','Illustrative story; real ones are recorded in Tamil in the pilot.')) + '</small></blockquote>' : '') +
+      (S.story === p.id ? '<blockquote class="story">' + text(p.story) + '<small>' + text(L('இது ஒரு மாதிரிக் கதை. மாதிரியில் சாதனக் குரல் பயன்படுத்தப்படுகிறது.','Illustrative story; the demo uses the device voice.')) + '</small></blockquote>' : '') +
       '<div class="row"><button class="btn ghost" data-act="story" data-id="' + p.id + '">' + ic('play') + text(L('கதை கேள்','Play story')) + '</button>' +
       '<button class="btn" data-act="choose" data-id="' + p.id + '">' + text(chosen ? L('தேர்ந்தெடுத்தது','Chosen') : L('இதைத் தேர்ந்தெடு','Choose this')) + '</button></div></article>';
   });
@@ -422,7 +440,8 @@ function scrPlan(){
   var path = currentPath();
   if (!path) return emptyState(L('முதலில் ஒரு பாதையைத் தேர்ந்தெடு','Choose a path first'), 'paths');
   var all = [].concat.apply([], S.plan), done = all.filter(function(t){ return S.done[t.id]; }).length;
-  var h = '<h2 class="h">' + text(L('உன் 4 வாரத் திட்டம்','Your 4-week plan')) + '</h2><p class="note">' + text(path.name) + '</p>';
+  var h = '<h2 class="h">' + text(L('உன் 4 வாரத் திட்டம்','Your 4-week plan')) + '</h2><p class="note">' + text(path.name) + '</p>' +
+    '<div class="row"><button class="btn ghost" data-act="plan-story">' + ic('play') + text(L('கதையைக் கேள் (மாதிரிக் குரல்)','Play story (simulated voice)')) + '</button></div>';
   // pulli: one dot per step, grouped by week; a done step is a filled dot
   h += '<div class="pulli" role="img" aria-label="' + text(L(all.length + ' படிகளில் ' + done + ' முடிந்தன', done + ' of ' + all.length + ' steps done')) + '">' + S.plan.map(function(week, w){
     return '<span class="wk"><small>' + esc(S.lang === 'en' ? 'Week ' + (w + 1) : 'வாரம் ' + (w + 1)) + '</small>' + (week.length ? week.map(function(t){ return '<i class="pd' + (S.done[t.id] ? ' on' : '') + '"></i>'; }).join('') : '–') + '</span>';
@@ -508,19 +527,16 @@ function sheetSettings(){
     '<div class="field"><span class="label">' + text(STR.language) + '</span><div class="seg">' + langs.map(function(x){ return '<button data-act="setlang" data-v="' + x[0] + '" lang="' + x[0] + '" aria-pressed="' + (S.lang === x[0]) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div></div>' +
     '<button class="theme-toggle" type="button" role="switch" data-act="toggle-theme" aria-checked="' + window.openPathAppearance.isDark() + '">' + text(STR.darkMode) +
       '<span class="theme-track" aria-hidden="true"></span></button>' +
-    '<button class="theme-toggle" type="button" role="switch" data-act="toggle-sim-voice" aria-checked="' + isSimVoice() + '">' + text(STR.simulatedVoice) +
-      '<span class="theme-track" aria-hidden="true"></span></button>' +
-    (isSimVoice() ? '<p class="note">' + text(STR.simulateHint) + '</p>' : '') +
     (isPublicVoice() ? '' : '<div class="field"><label class="label" for="passcode">' + text(STR.passcode) + '</label><div class="row"><input class="inp" id="passcode" inputmode="numeric" autocomplete="off" value="' + esc(recall('op.passcode') || '') + '"><button class="btn" data-act="save-passcode">' + text(STR.save) + '</button></div></div>') +
     '<div class="sheet-actions"><button class="link" data-act="open-checks">' + text(STR.checks) + '</button><button class="link" data-act="reset">' + text(STR.resetDemo) + '</button></div>' +
     '<p class="note"><span class="inline">' + text(STR.version) + '</span>: ' + (APP_VERSION ? esc(APP_VERSION) : text(STR.notInstalled)) + '</p>' +
-    '<button class="btn" data-act="close-sheet">' + text(STR.close) + '</button></div></div>';
+    '<button class="link" data-act="close-sheet">' + text(STR.close) + '</button></div></div>';
 }
 function phNav(){
   var tabs = [['discover','compass',L('கண்டறி','Discover')], ['paths','route',L('பாதைகள்','Paths')], ['plan','calendar',L('திட்டம்','Plan')], ['support','shield',L('உதவி','Support')]];
   var group = { discover:'discover', details:'discover', skills:'discover', paths:'paths', plan:'plan', support:'support' }[S.screen];
   var links = tabs.map(function(t){ return '<button data-act="go" data-s="' + t[0] + '"' + (group === t[0] ? ' aria-current="page"' : '') + '>' + ic(t[1]) + '<span>' + text(t[2]) + '</span></button>'; }).join('');
-  if (!S.photoSession) return links;
+  if (!S.user) return links;
   var name = text(profileName());
   return links + '<button class="profile-nav" data-act="go" data-s="profile" aria-label="' + name + ', ' +
     text(L('சுயவிவரம்', 'profile')) + '"' + (S.screen === 'profile' ? ' aria-current="page"' : '') + '>' +
@@ -642,7 +658,7 @@ document.addEventListener('keydown', function(ev){
   }
 });
 function scrollTop(){ var b = document.getElementById('phBody'); b.scrollTop = 0; if (narrow()) window.scrollTo(0, 0); }
-function go(screen){ S.screen = screen; render(); scrollTop(); }
+function go(screen){ stopSpeech(); S.screen = screen; render(); scrollTop(); }
 // After every change, queue what the teacher may see (progress and one blocker) if it changed. Only Kavya's roll syncs in this demo.
 function queueProgress(){
   var roll = rollOf(S.who);
@@ -656,7 +672,6 @@ function onSpeak(qid){
   if (!isOnline()) { V = { state:'idle', qid:qid, note:STR.voiceOffline }; render(); playClips(['voice_offline']); toast(STR.voiceOffline); return; }
   if (V.state === 'busy') return;
   if (isRecording()) { finishRecording(); return; }
-  if (isSimVoice()) { simulateVoice(qid); return; }
   stopClips();
   V = { state:'recording', qid:qid };
   render();
@@ -665,14 +680,6 @@ function onSpeak(qid){
       V = { state:'idle', qid:qid, note:STR.micBlocked }; render();
       toast(err && (err.name === 'NotAllowedError' || err.name === 'SecurityError') ? STR.micBlocked : STR.voiceFailed);
     });
-}
-function simulateVoice(qid){
-  var publicVoice = isPublicVoice();
-  stopClips();
-  V = { state:'busy', qid:qid }; render();
-  sendTalk(silentWav(1), qid, publicVoice ? null : recall('op.passcode'), true)
-    .then(function(res){ showTalkResult(qid, res); })
-    .catch(function(err){ showTalkError(qid, err, publicVoice); });
 }
 function showTalkResult(qid, res){
   if (S.answers[qid] || V.qid !== qid) return;       // she already tapped an answer
@@ -735,6 +742,8 @@ document.addEventListener('click', function(ev){
   var el = ev.target.closest('[data-act]'); if (!el) return;
   if (el.dataset.act === 'close-sheet' && ev.target.closest('[data-stop]') && !ev.target.closest('button')) return;
   var a = el.dataset.act;
+  if (a === 'role-student') { roleChosen = true; try { sessionStorage.setItem('op.role', 'student'); } catch (e) {} showRoleGate(); return; }
+  if (a === 'role-teacher') { location.href = '/teacher/'; return; }
   if (a === 'who') {
     if (el.dataset.id === 'new') { S.who = 'new'; S.reg = { step:'roll', roll:'', name:'', msg:null }; S.profile = blankProfile(); S.pin = []; S.pinMsg = null; render(); return; }
     S.who = el.dataset.id; S.pin = []; S.pinMsg = null; render(); return;
@@ -802,13 +811,26 @@ document.addEventListener('click', function(ev){
   if (a === 'doc') { var d = el.dataset.d; S.profile.docs[d] = S.profile.docs[d] === true ? false : true; render(); return; }
   if (a === 'go') { go(el.dataset.s); if (el.dataset.s === 'support') playClips(['support_intro']); return; }
   if (a === 'redo') { S.answers = {}; resetVoice(); go('discover'); return; }
-  if (a === 'story') { var id = el.dataset.id; S.story = S.story === id ? null : id; render(); if (S.story) { if (!playClips(['path_' + id, 'story_' + id])) toast(STR.noAudio); } else stopClips(); return; }
+  if (a === 'plan-story') {
+    var p = currentPath();
+    if (p && !speakText(localized(p.story), S.lang)) toast(STR.noAudio);
+    return;
+  }
+  if (a === 'story') {
+    var id = el.dataset.id;
+    S.story = S.story === id ? null : id;
+    render();
+    if (S.story) {
+      var storyPath = PATH[id];
+      if (!playClips(['path_' + id, 'story_' + id]) && storyPath && !speakText(localized(storyPath.story), S.lang)) toast(STR.noAudio);
+    } else stopClips();
+    return;
+  }
   if (a === 'choose') { choosePath(el.dataset.id); return; }
   if (a === 'reroute') { reroute(); return; }
   if (a === 'ready') { sheetOpener = actionSelector(el); S.sheet = el.dataset.id; render(); return; }
   if (a === 'settings') { sheetOpener = actionSelector(el); S.sheet = 'settings'; render(); return; }
   if (a === 'toggle-theme') { window.openPathAppearance.toggle(); return; }
-  if (a === 'toggle-sim-voice') { store('op.simvoice', !isSimVoice()); render(); return; }
   if (a === 'save-passcode') { var inp = document.getElementById('passcode'); store('op.passcode', inp && inp.value.trim() ? inp.value.trim() : null); toast(STR.saved); return; }
   if (a === 'open-checks') { sheetOpener = null; S.sheet = null; if (narrow()) { S.prevScreen = S.screen === 'checks' ? S.prevScreen : S.screen; go('checks'); } else { S.panel = 'checks'; render(); } return; }
   if (a === 'checks-back') { go(S.prevScreen || 'lock'); return; }
@@ -854,6 +876,7 @@ document.addEventListener('change', function(ev){
 });
 window.addEventListener('online', render);
 window.addEventListener('offline', function(){ if (isRecording()) { cancelRecording(); resetVoice(); } render(); });
+window.addEventListener('resize', showRoleGate);
 
 /* ---------------- start ---------------- */
 function boot(){
@@ -884,5 +907,6 @@ function registerSW(){
   }).then(function(){ if (S.panel === 'checks' || S.screen === 'checks' || S.sheet === 'settings') render(); }).catch(function(){});
 }
 
+showRoleGate();
 window.OPENPATH = { S:function(){ return S; }, evaluate:evaluate, evaluateAll:evaluateAll, recommend:recommend, SCHEMES:SCHEMES, PATHS:PATHS,
   QUESTIONS:QUESTIONS, makePlan:makePlan, relevantMissing:relevantMissing, nextDecision:nextDecision, progressOf:progressOf, ready:boot() };

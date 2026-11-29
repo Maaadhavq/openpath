@@ -7,7 +7,7 @@ OpenPath is a Tamil and English career and government scheme guide for students 
 The demo runs on the team's Linux server and is published through a Cloudflare Tunnel.
 
 - **Students** can install the web app, explore career paths, check scheme eligibility on their phone, and follow a four-week plan offline.
-- **Voice** is optional and requires an internet connection. Sarvam suggests a picture answer from the recording, and the student confirms by tapping. The app also has a **Simulated voice** switch that uses the canned FAKE_SARVAM answer and needs no microphone. The live demo offers voice without a passcode and caps public requests. Private deployments require a demo passcode by default and can opt in with `PUBLIC_VOICE=1`.
+- **Voice** is optional and requires an internet connection. Sarvam suggests a picture answer from the recording, and the student confirms by tapping. Story cards fall back to the device's Tamil voice when no recorded clip is shipped. The live demo offers voice without a passcode and caps public requests. Private deployments require a demo passcode by default and can opt in with `PUBLIC_VOICE=1`.
 - **Teachers** sign in with a class code to see students’ paths, plan progress, and blockers. Scheme eligibility answers stay on the student’s device.
 
 ## Run locally

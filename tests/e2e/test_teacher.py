@@ -115,7 +115,7 @@ def test_overview_drawer_actions_after_kavya_syncs(page, context, server, shot):
     teacher.wait_for_selector("#drawer h2")
     d = teacher.inner_text("#drawer")
     for want in ("Kavya S", "DMLT diploma", "Week 1", "1/2", "Next step", "Listen to two more stories", "How you can help",
-                 "Bank account (Aadhaar)", "post office"):
+                 "Bank account (Aadhaar)", "post office", "Message for parents"):
         assert want in d, want
     assert all(text not in d for text in ("Activity from her phone", "What her phone shares", "Never shared", "last update"))
     shot(teacher, "teacher-laptop-drawer")

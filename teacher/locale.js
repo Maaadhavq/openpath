@@ -17,7 +17,7 @@
     'Path': 'பாதை', 'Status': 'நிலை', 'Blocker': 'தடை', 'Thinking…': 'சிந்திக்கிறது…', 'No updates yet.': 'இன்னும் புதுப்பிப்புகள் இல்லை.',
     'Not chosen': 'தேர்வு செய்யப்படவில்லை', 'Not chosen yet.': 'இன்னும் தேர்வு செய்யப்படவில்லை.', 'Choosing a path': 'பாதையைத் தேர்வு செய்கிறார்',
     'Discover': 'கண்டறிதல்', 'Next step': 'அடுத்த படி', 'How you can help': 'நீங்கள் எப்படி உதவலாம்', 'Coming up': 'அடுத்து',
-    'Where:': 'எங்கே:', 'Message for her parents': 'அவரது பெற்றோருக்கான செய்தி', 'Copy message': 'செய்தியை நகலெடு',
+    'Where:': 'எங்கே:', 'Message for parents': 'பெற்றோருக்கான செய்தி', 'Copy message': 'செய்தியை நகலெடு',
     'Visit idea:': 'சந்திப்பு யோசனை:', 'Copied. Paste it into WhatsApp or SMS.': 'நகலெடுக்கப்பட்டது. WhatsApp அல்லது SMS-இல் ஒட்டவும்.',
     'Select the message and copy it.': 'செய்தியைத் தேர்ந்தெடுத்து நகலெடுக்கவும்.', 'No update for': 'புதுப்பிப்பு இல்லை',
     'Plan': 'திட்டம்', 'of': 'இல்', 'steps done': 'படிகள் முடிந்தன', 'Dark mode': 'இருண்ட பயன்முறை',

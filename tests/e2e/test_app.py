@@ -4,6 +4,24 @@ from __future__ import annotations
 from helpers import kavya_to_plan, open_app, open_demo_family, unlock_kavya
 
 
+def test_desktop_gate_offers_student_and_teacher(page, server):
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(server + "/")
+    page.wait_for_selector("[data-act=role-student]")
+    assert page.locator("[data-act=role-teacher]").is_visible()
+    page.click("[data-act=role-student]")
+    assert page.locator("#roleGate").is_hidden()
+    page.wait_for_selector("[data-act=settings]")
+
+
+def test_desktop_gate_teacher_opens_the_dashboard(page, server):
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(server + "/")
+    page.wait_for_selector("[data-act=role-teacher]")
+    page.click("[data-act=role-teacher]")
+    page.wait_for_url("**/teacher/")
+
+
 def test_checks_pass(page, server):
     open_app(page, server)
     c = page.evaluate("window.OPENPATH_CHECKS")
@@ -11,6 +29,16 @@ def test_checks_pass(page, server):
     assert c["genderSwapChanged"] == 0 and c["genderSwapN"] == 1000
     assert c["networkCallsInFlow"] == 0
     assert c["schemes"] == 11 and c["paths"] == 14 and c["ruleChecks"] == 26
+
+
+def test_plan_story_uses_device_voice(page, server):
+    """The plan's story button falls back to the device TTS when no clip is shipped."""
+    open_app(page, server)
+    kavya_to_plan(page)
+    page.evaluate("""() => { window.__spoken = []; speechSynthesis.speak = u => window.__spoken.push(u.text); }""")
+    page.click('[data-act=plan-story]')
+    page.wait_for_function('window.__spoken.length === 1')
+    assert 'DMLT' in page.evaluate('window.__spoken[0]')
 
 
 def test_round2_demo_path(page, server, shot):
@@ -62,7 +90,7 @@ def test_installable_and_offline(page, context, server, shot):
     """The service worker installs; with the network off, a reload still works and the rules still run."""
     open_app(page, server)
     m = page.evaluate("fetch('/manifest.webmanifest').then(r => r.json())")
-    assert m["display"] == "standalone" and m["start_url"] == "/" and m["theme_color"] == "#0a4f5e"   # the header band
+    assert m["display"] == "standalone" and m["start_url"] == "/" and m["theme_color"] == "#faf9f6"
     assert {i["sizes"] for i in m["icons"]} == {"192x192", "512x512"} and any(i.get("purpose") == "maskable" for i in m["icons"])
     page.evaluate("navigator.serviceWorker.ready")
     page.wait_for_function("navigator.serviceWorker.controller !== null")

@@ -396,7 +396,7 @@
     if (d.help) {
       h += '<section><h3>How you can help <span class="ta" lang="ta">நீங்கள் உதவலாம்</span></h3><div class="help"><b>' + bi(d.help.label, true) + '</b><span>' + bi(d.help.action, true) + '</span>' +
         (d.help.where ? '<span class="small">' + window.teacherLocale.text('Where: ' + d.help.where.en, 'எங்கே: ' + d.help.where.ta) + '</span>' : '') + '</div>' +
-        '<details><summary>Message for her parents</summary><pre>' + esc(d.help.parent.ta + '\n\n' + d.help.parent.en) + '</pre><button class="btn quiet" type="button" data-copy="' + esc(d.help.parent.ta + '\n\n' + d.help.parent.en) + '">Copy message</button></details></section>';
+        '<details><summary>' + window.teacherLocale.text('Message for parents', 'பெற்றோருக்கான செய்தி') + '</summary><pre>' + esc(d.help.parent.ta + '\n\n' + d.help.parent.en) + '</pre><button class="btn quiet" type="button" data-copy="' + esc(d.help.parent.ta + '\n\n' + d.help.parent.en) + '">' + window.teacherLocale.text('Copy message', 'செய்தியை நகலெடு') + '</button></details></section>';
     }
     h += '<section><h3>Coming up <span class="ta" lang="ta">அடுத்து</span></h3><ul class="dl">' + d.deadlines.map(function(x){ return '<li><span>' + bi(x) + '</span></li>'; }).join('') + '</ul>' +
       (d.visit ? '<p class="note">Visit idea: ' + esc(d.visit.en) + '</p>' : '') + '</section>';

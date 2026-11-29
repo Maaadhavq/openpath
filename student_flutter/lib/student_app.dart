@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'engine.dart';
@@ -129,6 +130,7 @@ class _StudentHomeState extends State<_StudentHome> {
   final _name = TextEditingController();
   final _pin = <String>[];
   final _scroll = ScrollController();
+  late final FlutterTts _tts = FlutterTts();
   late final AppLifecycleListener _lifecycle;
   (String, String)? _error;
   String? _registration;
@@ -166,6 +168,7 @@ class _StudentHomeState extends State<_StudentHome> {
     _roll.dispose();
     _name.dispose();
     _scroll.dispose();
+    unawaited(_stopSpeaking());
     super.dispose();
   }
 
@@ -874,7 +877,6 @@ class _StudentHomeState extends State<_StudentHome> {
     final index = engine.questions.indexOf(unanswered) + 1;
     final options = (unanswered['opts'] as List).cast<JsonMap>();
     final voice = _voice;
-    final simulate = c.simulatedVoice;
     return [
       _note(
         t(
@@ -885,29 +887,14 @@ class _StudentHomeState extends State<_StudentHome> {
       _heading(localized(unanswered['q'])),
       if (c.voiceConfigured || _recording || _voiceBusy)
         OutlinedButton.icon(
-          icon: Icon(
-            _recording
-                ? Icons.stop
-                : simulate
-                ? Icons.campaign_outlined
-                : Icons.mic_none,
-          ),
+          icon: Icon(_recording ? Icons.stop : Icons.mic_none),
           onPressed: _voiceBusy ? null : () => _toggleVoice(questionId),
           label: Text(
             _recording
                 ? t('பதிவை நிறுத்து', 'Stop recording')
                 : _voiceBusy
                 ? t('பதிலைப் புரிந்துகொள்கிறோம்…', 'Understanding your answer…')
-                : simulate
-                ? t('மாதிரிக் குரலில் பதிலளி', 'Simulate voice answer')
                 : t('குரலில் பதிலளி', 'Answer by voice'),
-          ),
-        ),
-      if (simulate && !_recording && !_voiceBusy)
-        _note(
-          t(
-            'மைக் தேவையில்லை. மாதிரிப் பதில் வரும்.',
-            'No microphone needed. You get a canned answer.',
           ),
         ),
       if (voice != null) ...[
@@ -1043,8 +1030,6 @@ class _StudentHomeState extends State<_StudentHome> {
     try {
       if (wasRecording) {
         result = await c.stopVoice(questionId);
-      } else if (c.simulatedVoice) {
-        result = await c.simulateVoice(questionId);
       } else {
         started = await c.startVoice();
       }
@@ -1150,6 +1135,55 @@ class _StudentHomeState extends State<_StudentHome> {
     ];
   }
 
+  Future<void> _playStory(JsonMap path) async {
+    final story = localized(path['story']);
+    unawaited(_speakStory(story));
+    await _showSheet(localized(path['name']), [
+      _note(story),
+      _note(
+        t(
+          'இது ஒரு மாதிரிக் கதை. மாதிரியில் சாதனக் குரல் பயன்படுத்தப்படுகிறது.',
+          'Illustrative story; the demo uses the device voice.',
+        ),
+      ),
+      TextButton.icon(
+        onPressed: () => _speakStory(story),
+        icon: const Icon(Icons.volume_up_outlined),
+        label: Text(t('மீண்டும் கேள்', 'Play again')),
+      ),
+      _subheading(t('பார்வையிட ஒரு இடம்', 'A place to visit')),
+      _note(localized(path['visit'])),
+    ]);
+    await _stopSpeaking();
+  }
+
+  Future<void> _stopSpeaking() async {
+    try {
+      await _tts.stop();
+    } catch (_) {
+      // TTS is optional; the story text is always on screen.
+    }
+  }
+
+  Future<void> _speakStory(String story) async {
+    try {
+      await _tts.setLanguage(c.language == 'ta' ? 'ta-IN' : 'en-IN');
+      await _tts.setSpeechRate(0.45);
+      await _tts.setPitch(1.0);
+      await _tts.stop();
+      await _tts.speak(story);
+    } catch (_) {
+      if (mounted) {
+        _notice(
+          t(
+            'இந்த சாதனத்தில் மாதிரிக் குரல் இல்லை. கதை உரை திரையில் உள்ளது.',
+            'Simulated voice is not available on this device. The story text is on screen.',
+          ),
+        );
+      }
+    }
+  }
+
   Widget _pathCard(JsonMap path, Map<String, num> skills) {
     final id = path['id'] as String;
     final selected = c.pathId == id;
@@ -1191,18 +1225,8 @@ class _StudentHomeState extends State<_StudentHome> {
               runSpacing: 4,
               children: [
                 TextButton(
-                  onPressed: () => _showSheet(localized(path['name']), [
-                    _note(localized(path['story'])),
-                    _note(
-                      t(
-                        'இது ஒரு மாதிரிக் கதை.',
-                        'This is an illustrative story.',
-                      ),
-                    ),
-                    _subheading(t('பார்வையிட ஒரு இடம்', 'A place to visit')),
-                    _note(localized(path['visit'])),
-                  ]),
-                  child: Text(t('கதையைப் படி', 'Read story')),
+                  onPressed: () => _playStory(path),
+                  child: Text(t('கதையைக் கேள்', 'Listen to story')),
                 ),
                 FilledButton(
                   onPressed: () => _selectPath(path),
@@ -1347,6 +1371,14 @@ class _StudentHomeState extends State<_StudentHome> {
             title: Text(localized(task['text'])),
             controlAffinity: ListTileControlAffinity.leading,
             contentPadding: EdgeInsets.zero,
+            secondary:
+                (task['text'] as JsonMap)['en'] == 'Listen to two more stories'
+                ? IconButton(
+                    tooltip: t('கதையைக் கேள்', 'Play story'),
+                    icon: const Icon(Icons.volume_up_outlined),
+                    onPressed: () => _playStory(path),
+                  )
+                : null,
           ),
       ],
     ];
@@ -1783,23 +1815,6 @@ class _StudentHomeState extends State<_StudentHome> {
             title: Text(t('இருண்ட தோற்றம்', 'Dark mode')),
             value: Theme.of(context).brightness == Brightness.dark,
             onChanged: c.setDarkMode,
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              t(
-                'மாதிரிக் குரல் (மைக் இல்லாமல்)',
-                'Simulated voice (no microphone)',
-              ),
-            ),
-            subtitle: Text(
-              t(
-                'மைக் தேவையில்லை. மாதிரிப் பதில் வரும்.',
-                'No microphone needed. You get a canned answer.',
-              ),
-            ),
-            value: c.simulatedVoice,
-            onChanged: c.setSimulatedVoice,
           ),
           if (!c.publicVoice)
             ListTile(

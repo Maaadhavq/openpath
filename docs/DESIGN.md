@@ -20,8 +20,8 @@ Every token is defined in the `:root` block of `app/app.css` and `teacher/teache
 | `--mayil-tint` | | `#d9ecef` | `#14373d` | The chosen card, the live row, hover |
 | `--arakku` | arakku, lac crimson | `#9b2335` | `#f28b82` | Needs help, blockers, failed checks |
 | `--arakku-tint` | | `#f7e3e5` | `#3c1d21` | The teacher's "How you can help" card |
-| `--mambazham` | mambazham, gold | `#EFCD8B` | `#EFCD8B` | Calendar date fills and picture PIN details |
-| `--on-mambazham` | | `#18212b` | `#18212b` | Text on gold fills |
+| `--mambazham` | mambazham, gold | `#EFCD8B` | `#EFCD8B` | Small brand and tertiary accents only; never a large surface |
+| `--on-mambazham` | | `#18212b` | `#18212b` | Text on a small gold accent |
 | `--mambazham-ink` | | `#7f5300` | `#EFCD8B` | Text for needs an answer, wildcard, no update, new, and simulated voice |
 | `--mambazham-tint` | | `#fbefd2` | `#3a2e12` | Teacher poll notice and the live row's flash when an update arrives |
 | `--ilai` | ilai pacchai, leaf green | `#2f6b2f` | `#7bc47b` | Eligible now, likely eligible, good fit, have it, on track, plan done, checks passed |
@@ -30,11 +30,11 @@ Every token is defined in the `:root` block of `app/app.css` and `teacher/teache
 | `--muted` | | `#4f5d63` | `#9fb3b7` | Secondary text, English lines under Tamil |
 | `--no` | | `#5d6a6f` | `#92a2a6` | Not for you (not eligible) |
 | `--sunnambu` | sunnambu, lime-wash | `#f3f5f4` | `#07090a` | Page background |
-| `--maavu` | maavu, kolam rice flour | `#ffffff` | `#0c1011` | Card and sheet surfaces |
+| `--maavu` | maavu, kolam rice flour | `#faf9f6` | `#0c1011` | Card, sheet and phone-header surfaces |
 | `--tint` | | `#e8eff0` | `#151c1d` | Flat fills for cards, tiles, rows, and progress |
 | `--line` | | `#c3cfd1` | `#2b383b` | Borders on controls and table cells |
-| `--band` | | `#0a4f5e` | `#0b2024` | The phone's header |
-| `--on-band`, `--band-muted`, `--band-alert`, `--band-btn` | | `#ffffff`, `#cfe6ea`, `#ffd27a`, `#0e5e6f` | `#e6eeee`, `#a9c9cf`, `#ffd27a`, `#16343a` | Header text and controls |
+| `--band` | | `#0a4f5e` | `#0b2024` | Retired: the phone header now uses `--maavu` |
+| `--on-band`, `--band-muted`, `--band-alert`, `--band-btn` | | `#ffffff`, `#cfe6ea`, `#ffd27a`, `#0e5e6f` | `#e6eeee`, `#a9c9cf`, `#ffd27a`, `#16343a` | Retired with the band |
 
 **Status words keep one colour each, everywhere** (the mapping is the prototype's; `STATUS` in `app/js/ui.js`):
 
@@ -95,7 +95,7 @@ These carry over from the prototype:
 - one primary action per screen; touch targets of at least 44 px
 - check every screen at 390×844 and 1280×800, light and dark
 
-The phone's header is a `--band` strip, and the browser's theme colour matches it (`theme_color` in the manifest and the light and dark `theme-color` metas in `app/index.html`). On Android the status bar and the header read as one border. The teacher page's theme colour follows `--maavu`. Both views follow the system appearance until a dark-mode switch is used. The choice stays in the browser. Student navigation uses five labeled, equal-width destinations above the device safe area. The profile destination shows the active student's name and their device-local photo or initial. The current destination uses a flat teal tint and a square-ended top marker. The Plan agenda uses month blocks for upcoming events and preserves their date precision.
+The phone's header uses `--maavu` with `--mai` text and a `--tint` divider. The browser's theme colour matches the surface (`theme_color` in the manifest and the light and dark `theme-color` metas in `app/index.html`). The teacher page's theme colour follows `--maavu`. Both views follow the system appearance until a dark-mode switch is used. The choice stays in the browser. On desktop, the landing page asks Student or Teacher before opening the student shell; mobile and installed PWA go straight to the student app. Student navigation uses five labeled, equal-width destinations above the device safe area. The profile destination shows the active student's name and their device-local photo or initial. The current destination uses a rounded teal-tint pill. The Plan agenda uses blue-tint month blocks for upcoming events and preserves their date precision; gold stays a small brand accent.
 
 ## Don't
 
@@ -111,7 +111,7 @@ The phone's header is a `--band` strip, and the browser's theme colour matches i
 |---|---|
 | A token | Change it in both stylesheets (light and both dark blocks), then run `pytest tests/e2e/test_design.py` |
 | The icon | `python scripts/gen_icons.py` |
-| Anything the phone caches | Bump `CACHE` in `app/sw.js` (now `op-v19`) |
+| Anything the phone caches | Bump `CACHE` in `app/sw.js` (now `op-v22`) |
 
 **For the deck and video:** peacock `#0e5e6f`, band `#0a4f5e`, crimson `#9b2335`, gold `#EFCD8B`, leaf `#2f6b2f`, ink `#18212b`, lime-wash `#f3f5f4`, rice flour `#ffffff`. Use Geist for Latin text, Anek Tamil Bold for Tamil headings and Mukta Malar for Tamil body text.
 

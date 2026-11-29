@@ -130,7 +130,7 @@ def test_appearance_is_shared_and_loads_offline(browser, server):
         teacher_theme.click()
         student.wait_for_function("document.documentElement.dataset.theme === 'dark'")
         assert student_theme.get_attribute("aria-checked") == "true"
-        assert student.locator("#themeOverride").get_attribute("content") == "#0b2024"
+        assert student.locator("#themeOverride").get_attribute("content") == "#0c1011"
         assert teacher.locator("#themeOverride").get_attribute("content") == "#0c1011"
         student.evaluate("navigator.serviceWorker.ready")
         student.wait_for_function("navigator.serviceWorker.controller !== null")

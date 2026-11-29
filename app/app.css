@@ -2,7 +2,7 @@
 :root{
   color-scheme:light;
   /* Kanchipuram silk colour names (see docs/DESIGN.md). */
-  --sunnambu:#f3f5f4; --maavu:#ffffff; --mai:#18212b; --muted:#4f5d63; --line:#c3cfd1; --tint:#e8eff0;
+  --sunnambu:#f3f5f4; --maavu:#faf9f6; --mai:#18212b; --muted:#4f5d63; --line:#c3cfd1; --tint:#e8eff0;
   --mayil:#0e5e6f; --on-mayil:#ffffff; --mayil-tint:#d9ecef;
   --arakku:#9b2335; --arakku-tint:#f7e3e5;
   --mambazham:#efcd8b; --on-mambazham:#18212b; --mambazham-ink:#7f5300; --mambazham-tint:#fbefd2;
@@ -348,3 +348,47 @@ body:has(.sheet-bg) .toast{top:calc(12px + env(safe-area-inset-top,0px));bottom:
   .sheet-enter .sheet{animation:sheet-in var(--motion-standard) var(--ease-out-quint)}
   @keyframes sheet-in{from{transform:translateY(12px)}to{transform:translateY(0)}}
 }
+
+/* ---------------- desktop role gate ---------------- */
+.role-gate{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:24px;background:var(--sunnambu);overflow:auto}
+.role-gate[hidden]{display:none}
+.role-card{width:min(760px,100%);padding:32px;border-radius:24px;background:var(--maavu);display:grid;gap:10px}
+.role-mark{width:56px;height:56px;border-radius:12px}
+.role-kicker{margin:0;color:var(--muted);font-size:13px}
+.role-card h1{font-family:var(--font-head);font-size:clamp(28px,4vw,38px);line-height:1.15;margin:0}
+.role-lead{margin:0 0 10px;color:var(--muted);font-size:16px;max-width:52ch}
+.role-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.role-choice{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:156px;padding:20px;border:0;border-radius:16px;background:var(--tint);color:var(--mai);text-align:start;font:inherit}
+.role-choice svg{width:30px;height:30px;color:var(--mayil)}
+.role-choice b{font-size:18px;font-family:var(--font-head)}
+.role-choice span{color:var(--muted);font-size:14px}
+.role-choice:hover{background:var(--mayil-tint)}
+.role-choice:focus-visible{outline:2px solid var(--mayil);outline-offset:2px}
+@media (max-width:920px){.role-gate{display:none}}
+
+/* ---------------- align the mobile shell with the Flutter app ---------------- */
+.ph-top{background:var(--maavu);color:var(--mai);border-bottom:1px solid var(--tint)}
+.ph-top .brand{color:var(--mai)}
+.ph-top .iconbtn{background:var(--tint);color:var(--mai)}
+.ph-top :focus-visible{outline-color:var(--mayil)}
+.ph-nav{background:var(--tint);border-top:1px solid var(--tint);gap:2px;padding:4px}
+.ph-nav button{min-height:66px;border:0;border-radius:14px;background:transparent;color:var(--muted)}
+.ph-nav button[aria-current="page"]{background:var(--mayil-tint);color:var(--mayil);font-weight:700}
+.ph-nav button svg{width:22px;height:22px}
+.card{border-radius:12px;padding:16px}
+.btn{border-radius:10px;min-height:48px}
+.iconbtn{border-radius:12px}
+.pin{background:var(--maavu);border:1px solid var(--line);border-radius:12px;color:var(--mayil)}
+.pin svg{color:var(--mayil)}
+.who button{background:transparent;border:0;border-bottom:1px solid var(--tint);border-radius:0;padding:12px 4px}
+.who button:last-child{border-bottom:0}
+.task{background:transparent;border:0;border-bottom:1px solid var(--tint);border-radius:0;padding:10px 0}
+.sheet{background:var(--maavu);border-radius:18px 18px 0 0}
+.sheet::before{content:"";display:block;width:36px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 6px;flex:none}
+
+/* final mobile parity tweaks */
+.tile{border:1px solid var(--line);background:var(--maavu);border-radius:10px}
+.tile:hover{background:var(--mayil-tint);border-color:var(--mayil)}
+.question .h{font-size:24px;line-height:1.28}
+.brand{font-size:20px}
+.brand-mark{width:34px;height:34px}

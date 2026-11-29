@@ -21,9 +21,16 @@ def wait_for_sync(page, **options):
 def open_app(page, base: str, language: str | None = 'en'):
     page.goto(base + "/")
     page.wait_for_function("window.OPENPATH && window.OPENPATH_CHECKS")
+    if page.locator("[data-act=role-student]").count() and page.locator("[data-act=role-student]").is_visible():
+        page.click("[data-act=role-student]")
+    if language and page.locator("html").get_attribute("lang") != language:
+        page.evaluate("language => localStorage.setItem('op.lang', JSON.stringify(language))", language)
+        page.reload()
+        page.wait_for_function("window.OPENPATH && window.OPENPATH_CHECKS")
+        if page.locator("[data-act=role-student]").count() and page.locator("[data-act=role-student]").is_visible():
+            page.click("[data-act=role-student]")
     page.evaluate("window.OPENPATH.ready")
     if language and page.locator("html").get_attribute("lang") != language:
-        page.locator("[data-act=lang]").click()
         page.wait_for_function("(language) => document.documentElement.lang === language", arg=language)
 
 

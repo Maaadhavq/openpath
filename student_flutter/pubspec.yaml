@@ -1,7 +1,7 @@
 name: openpath_student
 description: OpenPath's offline-first native student app.
 publish_to: none
-version: 0.2.2+4
+version: 0.2.3+5
 
 environment:
   sdk: ^3.14.0
@@ -16,6 +16,7 @@ dependencies:
   material_ui: ^1.11.1
   record: ^6.1.2
   shared_preferences: ^2.5.3
+  flutter_tts: ^4.2.5
 
 dev_dependencies:
   flutter_test:

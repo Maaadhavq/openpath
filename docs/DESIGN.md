@@ -106,7 +106,7 @@ The phone's header is a `--band` strip, and the browser's theme colour matches i
 | A token | Change it in both stylesheets (light and both dark blocks), then run `pytest tests/e2e/test_design.py` |
 | The icon | `python scripts/gen_icons.py` |
 | The teacher home page screenshots | `python scripts/teacher_shots.py` (after any teacher-page change) |
-| Anything the phone caches | Bump `CACHE` in `app/sw.js` (now `op-v8`) |
+| Anything the phone caches | Bump `CACHE` in `app/sw.js` (now `op-v9`) |
 
 **For the deck and video:** peacock `#0e5e6f`, band `#0a4f5e`, crimson `#9b2335`, mango `#f2a900` (fills) with `#7f5300` (text), leaf `#2f6b2f`, ink `#18212b`, lime-wash `#f3f5f4`, rice flour `#ffffff`. Headings in Anek Tamil Bold, body in Mukta Malar.
 

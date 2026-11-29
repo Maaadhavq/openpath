@@ -148,6 +148,8 @@ def change_text(prev: dict | None, row: dict) -> dict | None:
 class ClassStore:
     def __init__(self) -> None:
         self.reset()
+        # None until someone presses Reset demo; a server restart is not a reset, so phones keep their data then.
+        self.reset_at: str | None = None
 
     def reset(self) -> None:
         now = datetime.now(timezone.utc)
@@ -160,6 +162,8 @@ class ClassStore:
         rows["10B-07"] = {"roll": "10B-07", "name": "Kavya S", "step": "discover", "path": None, "path_name": None, "plan_done": None,
                           "blocker": "no_path_yet", "weeks": None, "next_task": None, "live": True, "new": False, "last_event_at": None}
         self.rows = dict(sorted(rows.items()))
+        # Phones that see a new value clear their demo data (app/js/sync.js). Microseconds, so two resets never look alike.
+        self.reset_at = now.isoformat(timespec="microseconds").replace("+00:00", "Z")
         self.latest: dict[str, datetime] = {}
         self.seen: set[str] = set()
         self.history: dict[str, deque] = {}

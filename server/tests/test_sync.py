@@ -113,7 +113,10 @@ def test_reset_needs_the_passcode_and_reseeds(client):
     assert client.post("/api/reset", headers={"X-Teacher-Code": ""}).status_code == 401
     assert client.post("/api/reset", headers={"X-Demo-Passcode": "nope", "X-Teacher-Code": "nope"}).status_code == 401
     assert row(client)["path"] == "labtech"
-    assert client.post("/api/reset", headers={"X-Demo-Passcode": PASSCODE}).json() == {"ok": True}
+    assert client.get("/api/health").json()["reset_at"] is None          # a fresh start (or a restart) is not a reset
+    res = client.post("/api/reset", headers={"X-Demo-Passcode": PASSCODE}).json()
+    assert res["ok"] is True and res["reset_at"]
+    assert client.get("/api/health").json()["reset_at"] == res["reset_at"]   # phones read this and clear their demo data
     k = row(client)
     assert k["path"] is None and k["blocker"] == "no_path_yet"
     assert client.get("/api/class").json()["last_event"] is None

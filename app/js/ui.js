@@ -5,7 +5,7 @@ import { esc, bi, joinL, catL, STR } from './strings.js';
 import { runChecks, lastChecks, measureAppSize } from './checks.js';
 import { initAudio, playClips, stopClips } from './audio.js';
 import { startRecording, stopRecording, cancelRecording, isRecording, sendTalk } from './voice.js';
-import { initSync, enqueue, queueCount, syncedAt, clearQueue, netFailed } from './sync.js';
+import { initSync, enqueue, queueCount, syncedAt, clearQueue, netFailed, noteReset } from './sync.js';
 
 const KAVYA_ROLL = '10B-07';      // Kavya's roll number in class 10-B
 let APP_VERSION = null;           // the service-worker cache name, e.g. op-v3
@@ -601,15 +601,12 @@ document.addEventListener('click', function(ev){
   if (a === 'panel') { S.panel = el.dataset.id; render(); return; }
   if (a === 'rerun') { runChecks(); render(); toast(L('சோதனைகள் மீண்டும் ஓடின.', 'Checks ran again.')); return; }
   if (a === 'reset') {
-    cancelRecording(); stopClips(); resetVoice();
-    try { Object.keys(localStorage).forEach(function(k){ if (k.indexOf('op.state.') === 0) localStorage.removeItem(k); }); } catch (e) {}
-    store('op.students', null);
-    clearQueue();
-    S = freshState(); render();
+    resetLocal();
     // Also reset the class on the server, so the teacher page starts fresh too (needs the demo passcode from Settings).
     var code = recall('op.passcode');
     if (!code) { toast(L('இந்த போனில் மீட்டமைக்கப்பட்டது. ஆசிரியர் பக்கத்தையும் மீட்டமைக்க, அமைப்புகளில் டெமோ கடவுக்குறியீட்டை உள்ளிடு.', 'Reset on this phone. To reset the teacher page too, enter the demo passcode in Settings.')); return; }
     fetch('/api/reset', { method: 'POST', headers: { 'X-Demo-Passcode': code } }).then(function(r){
+      if (r.ok) r.clone().json().then(function(j){ noteReset(j.reset_at); }).catch(function(){});   // this phone is already clear
       toast(r.ok ? L('டெமோ மீட்டமைக்கப்பட்டது: இந்த போனும் ஆசிரியர் பக்கமும்.', 'Demo reset on this phone and the teacher page.')
         : r.status === 401 ? L('இந்த போனில் மீட்டமைக்கப்பட்டது. கடவுக்குறியீடு தவறு, ஆசிரியர் பக்கம் மாறவில்லை.', 'Reset on this phone. The passcode is wrong, so the teacher page was not reset.')
         : L('இந்த போனில் மீட்டமைக்கப்பட்டது. ஆசிரியர் பக்கம் மீட்டமைக்கப்படவில்லை.', 'Reset on this phone. The teacher page was not reset.'));
@@ -619,6 +616,14 @@ document.addEventListener('click', function(ev){
     return;
   }
 });
+// Clears this phone's demo data: every profile's progress, students who joined here, and the sync queue. Settings stay.
+function resetLocal(){
+  cancelRecording(); stopClips(); resetVoice();
+  try { Object.keys(localStorage).forEach(function(k){ if (k.indexOf('op.state.') === 0) localStorage.removeItem(k); }); } catch (e) {}
+  store('op.students', null);
+  clearQueue();
+  S = freshState(); render();
+}
 document.addEventListener('change', function(ev){
   var el = ev.target; if (el.dataset && el.dataset.act === 'task') { S.done[el.dataset.id] = el.checked; render(); }
 });
@@ -630,7 +635,9 @@ function boot(){
   return loadData().then(function(){
     runChecks();
     render();
-    initSync({ onChange:renderTop });
+    initSync({ onChange:renderTop, onRemoteReset:function(){
+      resetLocal(); toast(L('ஆசிரியர் டெமோவை மீட்டமைத்தார். இந்த போன் புதிதாகத் தொடங்குகிறது.', 'The teacher reset the demo. This phone starts fresh.'));
+    } });
     initAudio();
     fetch('/data/eval_results.json', { cache:'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){ EVAL = j; if (S.panel === 'checks' || S.screen === 'checks') render(); }).catch(function(){});
     registerSW();

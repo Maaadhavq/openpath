@@ -168,3 +168,29 @@ def test_reset_without_passcode_says_the_teacher_page_was_not_reset(page, server
     page.click(".sheet [data-act=reset]")
     page.wait_for_selector(".toast")
     assert "enter the demo passcode in Settings" in page.inner_text(".toast")
+
+
+def test_reset_on_the_teacher_page_clears_the_phone(page, server):
+    """Reset demo on the teacher page: the phone notices (on open, on signal, every 15 s) and clears its demo data."""
+    httpx.post(server + "/api/reset", headers=TEACHER)
+    open_app(page, server)
+    kavya_to_plan(page)
+    page.wait_for_function("document.getElementById('phStatus').innerText.includes('Synced')")
+    page.wait_for_function("localStorage.getItem('op.resetSeen') !== null")     # the phone has read the server's reset time
+    assert httpx.post(server + "/api/reset", headers=TEACHER).status_code == 200
+    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'))")   # as when the app is opened again
+    page.wait_for_selector(".toast:has-text('The teacher reset the demo')")
+    page.wait_for_selector("[data-act=who][data-id=kavya]")
+    assert page.evaluate("Object.keys(localStorage).filter(k => k.startsWith('op.state.') || k === 'op.queue' || k === 'op.students')") == []
+
+
+def test_a_server_restart_does_not_clear_the_phone(page, server):
+    """reset_at is null after a restart (the free server sleeps): the phone keeps its data."""
+    open_app(page, server)
+    kavya_to_plan(page)
+    page.wait_for_function("localStorage.getItem('op.resetSeen') !== null")
+    page.evaluate("localStorage.setItem('op.resetSeen', JSON.stringify('2026-11-01T00:00:00Z'))")   # an old reset
+    page.route("**/api/health", lambda r: r.fulfill(json={"ok": True, "reset_at": None}))         # as after a restart
+    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'))")
+    page.wait_for_function("JSON.parse(localStorage.getItem('op.resetSeen')) === 'none'")
+    assert page.is_visible("#planDone")                                                             # still on her plan

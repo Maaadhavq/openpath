@@ -105,7 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/health")
     def health():
         return {"ok": True, "version": VERSION, "fake": settings.fake_sarvam,
-                "passcode_set": bool(settings.demo_passcode), "teacher_code_set": bool(teacher_code),
+                "passcode_set": bool(settings.demo_passcode), "teacher_code_set": bool(teacher_code), "reset_at": store.reset_at,
                 "models": {"stt": settings.stt_model, "llm": settings.llm_model, "tts": settings.tts_model}}
 
     @app.post("/api/talk")
@@ -207,7 +207,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return error(401, "bad_passcode")
         store.reset()
         log.info("reset: class store re-seeded")
-        return {"ok": True}
+        return {"ok": True, "reset_at": store.reset_at}
 
     app.mount("/teacher", StaticFiles(directory=TEACHER_DIR, html=True), name="teacher")
     app.mount("/", StaticFiles(directory=APP_DIR, html=True), name="app")

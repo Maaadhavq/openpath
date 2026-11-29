@@ -3,9 +3,9 @@
 // blocker and, for a student who joined on the phone, her first name: never the profile or answers.
 // Sends: right after a change, at start, when the network comes back, when the app returns to the foreground,
 // every 15 s, and after a failure at 2, 4 and 8 s (the radio often needs a few seconds after airplane mode goes off).
-const QUEUE = 'op.queue', LAST = 'op.lastQueued', AT = 'op.syncedAt';
+const QUEUE = 'op.queue', LAST = 'op.lastQueued', AT = 'op.syncedAt', SEEN = 'op.resetSeen';
 const FIELDS = ['step', 'path', 'plan_done', 'blocker', 'weeks', 'next_task', 'name'];
-let onChange = function(){};
+let onChange = function(){}, onRemoteReset = function(){}, checking = false, again = false;
 let failed = false, sending = false, timer = null, retry = null, fails = 0;
 
 function load(k, d){ try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
@@ -18,13 +18,29 @@ function uuid(){
 
 export function initSync(opts){
   onChange = (opts && opts.onChange) || onChange;
-  window.addEventListener('online', function(){ failed = false; fails = 0; flush(); });
+  onRemoteReset = (opts && opts.onRemoteReset) || onRemoteReset;
+  window.addEventListener('online', function(){ failed = false; fails = 0; flush(); checkReset(); });
   window.addEventListener('offline', function(){ onChange(); });
-  document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') flush(); });
-  window.addEventListener('pageshow', function(){ flush(); });
+  document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') { flush(); checkReset(); } });
+  window.addEventListener('pageshow', function(){ flush(); checkReset(); });
   if (timer) clearInterval(timer);
-  timer = setInterval(function(){ if (navigator.onLine !== false) flush(); }, 15000);
-  flush();
+  timer = setInterval(function(){ if (navigator.onLine !== false) { flush(); checkReset(); } }, 15000);
+  flush(); checkReset();
+}
+
+// Reset demo on the teacher page: the server's reset_at changes, and every phone that sees the new value clears its demo
+// data. A phone that has never checked just remembers the value; a server restart (reset_at null) is not a reset.
+export function noteReset(at){ if (at) save(SEEN, at); }
+export function checkReset(){
+  if (navigator.onLine === false) return Promise.resolve();
+  if (checking) { again = true; return Promise.resolve(); }   // check once more when this one ends
+  checking = true;
+  return fetch('/api/health', { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(h){
+    if (!h) return;
+    var now = h.reset_at || 'none', seen = load(SEEN, null);
+    save(SEEN, now);
+    if (seen && seen !== now && now !== 'none') onRemoteReset();
+  }).catch(function(){}).then(function(){ checking = false; if (again) { again = false; checkReset(); } });
 }
 
 // Adds a snapshot unless it is the same as the last one queued.

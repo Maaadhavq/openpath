@@ -111,7 +111,7 @@ class _StudentHomeState extends State<_StudentHome> {
   final _name = TextEditingController();
   final _pin = <String>[];
   final _scroll = ScrollController();
-  String? _error;
+  (String, String)? _error;
   String? _registration;
   JsonMap? _registrationDetails;
   bool _recording = false;
@@ -176,8 +176,26 @@ class _StudentHomeState extends State<_StudentHome> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      AnimatedBuilder(animation: c, builder: (context, _) => _buildHome());
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: c,
+    builder: (context, _) {
+      final registering = c.student == null && _registration != null;
+      final awayFromDiscover =
+          c.student != null && (_destination != 0 || _skills);
+      return PopScope<Object?>(
+        canPop: !registering && !awayFromDiscover,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (registering) {
+            _backRegistration();
+          } else if (awayFromDiscover) {
+            _navigate(0);
+          }
+        },
+        child: _buildHome(),
+      );
+    },
+  );
 
   Widget _buildHome() {
     final active = c.student;
@@ -400,7 +418,7 @@ class _StudentHomeState extends State<_StudentHome> {
     setState(() {
       _error = ok
           ? null
-          : t(
+          : (
               'இந்த எண்ணில் குடும்பம் கிடைக்கவில்லை. எண்ணைச் சரிபார் அல்லது புதிய குடும்பத்தைச் சேர்.',
               'No family found for this number. Check the number or add a family.',
             );
@@ -454,23 +472,7 @@ class _StudentHomeState extends State<_StudentHome> {
   }
 
   List<Widget> _familyEntry() => [
-    Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Image.asset(
-        'assets/brand/openpath.png',
-        width: 64,
-        height: 64,
-        excludeFromSemantics: true,
-      ),
-    ),
-    const SizedBox(height: 16),
-    _heading(t('உனக்கான பாதை, உன் மொழியில்', 'Your path, in your language')),
-    _note(
-      t(
-        'வேலைப் பாதைகள், 4 வாரத் திட்டம், உதவித்தொகைகள். இணையம் தேவையில்லை.',
-        'Explore career paths, a 4-week plan, and scholarships. Works offline.',
-      ),
-    ),
+    _heading(t('மாணவர் உள்நுழைவு', 'Student sign-in')),
     _field(
       _phone,
       t('குடும்ப போன் எண்', 'Family phone number'),
@@ -484,7 +486,7 @@ class _StudentHomeState extends State<_StudentHome> {
         'This number stays on this phone.',
       ),
     ),
-    if (_error != null) _message(_error!),
+    if (_error case (final ta, final en)) _message(t(ta, en)),
     _action(t('குடும்பத்தைத் திற', 'Open family'), _openFamily),
     TextButton(
       onPressed: _createFamily,
@@ -553,17 +555,17 @@ class _StudentHomeState extends State<_StudentHome> {
         unlock();
       } else {
         _error = c.error == 'pin_locked'
-            ? t(
+            ? (
                 'பல முறை தவறு. 30 நொடிகள் காத்திரு.',
                 'Too many wrong tries. Wait 30 seconds.',
               )
-            : t(
+            : (
                 'படக் குறியீடு பொருந்தவில்லை. மீண்டும் முயற்சி செய்.',
                 'Picture PIN did not match. Try again.',
               );
       }
     }, update: update),
-    if (_error != null) _message(_error!),
+    if (_error case (final ta, final en)) _message(t(ta, en)),
     if (student.id == 'demo-kavya')
       _note(
         t(
@@ -586,6 +588,20 @@ class _StudentHomeState extends State<_StudentHome> {
     _pin.clear();
     _error = null;
   });
+
+  void _backRegistration() {
+    FocusScope.of(context).unfocus();
+    if (_registration == 'roll') {
+      _backToFamily();
+    } else {
+      setState(() {
+        _registration = _registration == 'pin' ? 'details' : 'roll';
+        _pin.clear();
+        _error = null;
+      });
+    }
+    _scrollTop();
+  }
 
   List<Widget> _registrationScreen() {
     if (_registration == 'pin') {
@@ -616,12 +632,12 @@ class _StudentHomeState extends State<_StudentHome> {
           } else {
             _registration = 'roll';
             _error = switch (c.error) {
-              'name' => t('உன் பெயரைச் சரிபார்.', 'Check your first name.'),
-              'roll_exists' => t(
+              'name' => ('உன் பெயரைச் சரிபார்.', 'Check your first name.'),
+              'roll_exists' => (
                 'இந்த ரோல் எண்ணுக்கு ஏற்கனவே சுயவிவரம் உள்ளது.',
                 'This roll number already has a profile.',
               ),
-              _ => t(
+              _ => (
                 'பதிவு செய்ய முடியவில்லை. ரோல் எண்ணைச் சரிபார்.',
                 'Could not register. Check your roll number.',
               ),
@@ -630,10 +646,7 @@ class _StudentHomeState extends State<_StudentHome> {
           _scrollTop();
         }),
         TextButton(
-          onPressed: () => setState(() {
-            _registration = 'details';
-            _pin.clear();
-          }),
+          onPressed: _backRegistration,
           child: Text(t('பின்செல்', 'Back')),
         ),
       ];
@@ -654,13 +667,9 @@ class _StudentHomeState extends State<_StudentHome> {
             _scrollTop();
           },
         ),
-        if (_error != null) _message(_error!),
+        if (_error case (final ta, final en)) _message(t(ta, en)),
         TextButton(
-          onPressed: () => setState(() {
-            _registration = 'roll';
-            _pin.clear();
-            _error = null;
-          }),
+          onPressed: _backRegistration,
           child: Text(t('பின்செல்', 'Back')),
         ),
       ];
@@ -684,23 +693,21 @@ class _StudentHomeState extends State<_StudentHome> {
           'Your teacher sees your first name, roll number and progress. Other details stay on this phone.',
         ),
       ),
-      if (_error != null) _message(_error!),
+      if (_error case (final ta, final en)) _message(t(ta, en)),
       _action(t('தொடர்', 'Continue'), () {
         final roll = int.tryParse(_roll.text);
         final fullRoll = '10B-${_roll.text.padLeft(2, '0')}';
-        final used = c.familyStudents.any(
-          (student) => student.roll == fullRoll,
-        );
+        final used = c.hasLocalStudentRoll(fullRoll);
         setState(() {
           _error = roll == null || roll == 0
-              ? t('உன் ரோல் எண்ணை உள்ளிடு.', 'Enter your roll number.')
+              ? ('உன் ரோல் எண்ணை உள்ளிடு.', 'Enter your roll number.')
               : roll < 26
-              ? t(
+              ? (
                   'புதிய மாணவர்கள் 26 அல்லது அதற்கு மேல் உள்ள எண்ணைப் பயன்படுத்தவும்.',
                   'New students use a roll number from 26 to 99.',
                 )
               : used
-              ? t(
+              ? (
                   'இந்த ரோல் எண்ணுக்கு ஏற்கனவே சுயவிவரம் உள்ளது.',
                   'This roll number already has a profile.',
                 )
@@ -710,7 +717,7 @@ class _StudentHomeState extends State<_StudentHome> {
         _scrollTop();
       }),
       TextButton(
-        onPressed: _backToFamily,
+        onPressed: _backRegistration,
         child: Text(t('வேறு நபர்', 'Someone else')),
       ),
     ];
@@ -872,7 +879,7 @@ class _StudentHomeState extends State<_StudentHome> {
         if (voice.simulated)
           _note(t('மாதிரிக் குரல் பதில்', 'Demo voice result')),
       ],
-      if (_error != null) _message(_error!),
+      if (_error case (final ta, final en)) _message(t(ta, en)),
       const SizedBox(height: 8),
       LayoutBuilder(
         builder: (context, constraints) {

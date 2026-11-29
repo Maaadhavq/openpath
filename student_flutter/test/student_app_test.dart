@@ -134,7 +134,12 @@ void main() {
     await tester.pumpWidget(StudentApp(controller: controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('உனக்கான பாதை, உன் மொழியில்'), findsOneWidget);
+    expect(find.text('மாணவர் உள்நுழைவு'), findsOneWidget);
+    await press(tester, find.text('குடும்பத்தைத் திற'));
+    expect(
+      find.textContaining('இந்த எண்ணில் குடும்பம் கிடைக்கவில்லை'),
+      findsOneWidget,
+    );
     await press(tester, find.byTooltip('அமைப்புகள்'));
     expect(find.byType(BottomSheet), findsOneWidget);
     await press(tester, find.text('English'));
@@ -146,7 +151,44 @@ void main() {
     expect(find.byType(AlertDialog), findsOneWidget);
     await press(tester, find.text('Cancel'));
     await press(tester, find.text('Done'));
-    expect(find.text('Your path, in your language'), findsOneWidget);
+    expect(find.text('Student sign-in'), findsOneWidget);
+    expect(
+      find.textContaining('No family found for this number'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('system back returns from registration and secondary tabs', (
+    tester,
+  ) async {
+    final controller = await StudentController.load(engine, apiUrl: '');
+    addTearDown(controller.dispose);
+    controller.setLanguage('en');
+    await tester.pumpWidget(StudentApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await press(tester, find.text('Open the demo family'));
+    await press(tester, find.text('Add a student'));
+    await tester.enterText(find.byType(TextField).first, '26');
+    await press(tester, find.text('Continue'));
+    expect(find.text('School and family details'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('New student'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    await press(tester, find.text('Kavya'));
+    for (final picture in ['Sun', 'Leaf', 'Star']) {
+      await press(tester, find.text(picture));
+    }
+    await press(tester, find.text('Support'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      0,
+    );
   });
 
   testWidgets('family creation accepts input in a compact sheet', (

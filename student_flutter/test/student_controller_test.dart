@@ -14,6 +14,64 @@ import 'package:openpath_student/engine.dart';
 import 'package:openpath_student/student_controller.dart';
 
 void main() {
+  final engine = OpenPathEngine.fromJson(
+    File('assets/questions.json').readAsStringSync(),
+    File('assets/paths.json').readAsStringSync(),
+    File('assets/prompts.json').readAsStringSync(),
+  );
+
+  test(
+    'keeps rescheduled weeks until profile changes affect the plan',
+    () async {
+      final original = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = original);
+      final controller = await StudentController.load(engine, apiUrl: '');
+      addTearDown(controller.dispose);
+      controller.openDemoFamily();
+      expect(
+        controller.unlockStudent('demo-kavya', ['sun', 'leaf', 'star']),
+        isTrue,
+      );
+      controller.choosePath('labtech');
+
+      final weekOne = controller.plan.first;
+      final firstTaskId = weekOne.first['id'] as String;
+      final movedTaskId = weekOne.last['id'];
+      final visit = controller.plan[2].last;
+      controller.setTask(firstTaskId, true);
+      controller.setTask(visit['id'] as String, true);
+      controller.moveMissedTasks();
+      expect(controller.plan[1].first['id'], movedTaskId);
+      final rescheduled = jsonEncode(controller.plan);
+      final completion = controller.done;
+
+      controller.updateProfile(kavyaProfile);
+      expect(jsonEncode(controller.plan), rescheduled);
+      expect(controller.done, completion);
+
+      final profile = kavyaProfile..['top20'] = true;
+      controller.updateProfile(profile);
+      expect(controller.profile['top20'], isTrue);
+      expect(jsonEncode(controller.plan), rescheduled);
+
+      final profileWithBank = {
+        ...profile,
+        'docs': {...profile['docs'] as JsonMap, 'bank': true},
+      };
+      controller.updateProfile(profileWithBank);
+      expect(
+        controller.plan,
+        engine.makePlan(engine.pathById['labtech']!, profileWithBank),
+      );
+      final updatedVisit = controller.plan[2].last;
+      expect(updatedVisit['text'], visit['text']);
+      expect(updatedVisit['id'], isNot(visit['id']));
+      expect(controller.done, {firstTaskId, updatedVisit['id']});
+    },
+  );
+
   test(
     'retries and acknowledges only the shareable student progress',
     () async {
@@ -36,12 +94,6 @@ void main() {
       final expected = journey['expected']['shared_progress'] as JsonMap;
       final profile = input['profile'] as JsonMap;
       final pathId = input['selected_path'] as String;
-      final engine = OpenPathEngine.fromJson(
-        File('assets/questions.json').readAsStringSync(),
-        File('assets/paths.json').readAsStringSync(),
-        File('assets/prompts.json').readAsStringSync(),
-      );
-
       final original = SharedPreferencesAsyncPlatform.instance;
       SharedPreferencesAsyncPlatform.instance =
           InMemorySharedPreferencesAsync.withData({

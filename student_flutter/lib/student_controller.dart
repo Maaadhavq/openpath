@@ -392,6 +392,9 @@ class StudentController extends ChangeNotifier {
     return true;
   }
 
+  bool hasLocalStudentRoll(String roll) =>
+      _students.values.any((student) => student.roll == roll);
+
   bool registerStudent(
     String roll,
     String name,
@@ -405,9 +408,7 @@ class StudentController extends ChangeNotifier {
     );
     if (number == null || number < 26 || number > 99) return _reject('roll');
     final fullRoll = '10B-$number';
-    if (_students.values.any((student) => student.roll == fullRoll)) {
-      return _reject('roll_exists');
-    }
+    if (hasLocalStudentRoll(fullRoll)) return _reject('roll_exists');
     final cleanName = name.trim();
     if (cleanName.runes.length > 24 ||
         RegExp(r'[\x00-\x1f<>&{}\[\]\\]').hasMatch(cleanName)) {
@@ -472,21 +473,26 @@ class StudentController extends ChangeNotifier {
   void updateProfile(JsonMap value) {
     final record = _student;
     if (record == null) return;
+    final previousProfile = record._profile;
     record._profile = value;
     final selected = engine.pathById[record._pathId];
     if (selected != null) {
       final updated = engine.makePlan(selected, value);
-      final completed = record._plan
-          .expand((week) => week)
-          .where((task) => record._done.contains(task['id']))
-          .map((task) => jsonEncode(task['text']))
-          .toSet();
-      record._plan = updated;
-      record._done = updated
-          .expand((week) => week)
-          .where((task) => completed.contains(jsonEncode(task['text'])))
-          .map((task) => task['id'] as String)
-          .toSet();
+      final previous = engine.makePlan(selected, previousProfile);
+      // Compare the generated plans so rescheduled weeks survive routine saves.
+      if (record._plan.isEmpty || jsonEncode(updated) != jsonEncode(previous)) {
+        final completed = record._plan
+            .expand((week) => week)
+            .where((task) => record._done.contains(task['id']))
+            .map((task) => jsonEncode(task['text']))
+            .toSet();
+        record._plan = updated;
+        record._done = updated
+            .expand((week) => week)
+            .where((task) => completed.contains(jsonEncode(task['text'])))
+            .map((task) => task['id'] as String)
+            .toSet();
+      }
     }
     _changed(progress: answers.isNotEmpty);
   }

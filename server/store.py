@@ -114,8 +114,11 @@ def derived(row: dict, now: datetime) -> dict:
     else:
         status = "on_track"
     deadlines = kb()["decisions"][row["path"]] if row["path"] else [exam_text()]
-    return {**row, "status": status, "done": f[0], "total": f[1], "progress_pct": round(100 * f[0] / f[1]) if f[1] else 0,
-            "days_since_active": days, "next_step": next_step(row), "deadlines": deadlines}
+    out = {**row, "status": status, "done": f[0], "total": f[1], "progress_pct": round(100 * f[0] / f[1]) if f[1] else 0,
+           "days_since_active": days, "next_step": next_step(row), "deadlines": deadlines}
+    out.pop("_persist", None)          # internal reset protection, not part of the teacher's API
+    out.pop("_family", None)           # internal server-side family link, never sent to the teacher
+    return out
 
 
 def change_text(prev: dict | None, row: dict) -> dict | None:
@@ -153,6 +156,33 @@ class ClassStore:
 
     def reset(self) -> None:
         now = datetime.now(timezone.utc)
+        # A protected family (the Ranjan family) keeps its rows, history and feed across Reset demo.
+        protected_rows = {
+            roll: dict(row)
+            for roll, row in getattr(self, "rows", {}).items()
+            if row.get("_persist")
+        }
+        protected_latest = {
+            roll: ts
+            for roll, ts in getattr(self, "latest", {}).items()
+            if roll in protected_rows
+        }
+        protected_history = {
+            roll: deque(self.history.get(roll, []), maxlen=50)
+            for roll in protected_rows
+        }
+        protected_feed = [
+            item for item in getattr(self, "feed", [])
+            if item.get("roll") in protected_rows
+        ]
+        protected_last_event = (
+            self.last_event
+            if getattr(self, "last_event", None)
+            and self.last_event.get("student") in protected_rows
+            else None
+        )
+        self.protected_count = len(protected_rows)
+
         rows = {}
         for roll, name, pid, done, blk in CLASSMATES:
             rows[roll] = {"roll": roll, "name": name, "step": "plan" if pid else "discover", "path": pid, "path_name": _path_name(pid),
@@ -161,14 +191,15 @@ class ClassStore:
                           "live": False, "new": False, "last_event_at": _iso(now - timedelta(days=SEED_DAYS[roll], hours=3))}
         rows["10B-07"] = {"roll": "10B-07", "name": "Kavya S", "step": "discover", "path": None, "path_name": None, "plan_done": None,
                           "blocker": "no_path_yet", "weeks": None, "next_task": None, "live": True, "new": False, "last_event_at": None}
+        rows.update(protected_rows)
         self.rows = dict(sorted(rows.items()))
         # Phones that see a new value clear their demo data (app/js/sync.js). Microseconds, so two resets never look alike.
         self.reset_at = now.isoformat(timespec="microseconds").replace("+00:00", "Z")
-        self.latest: dict[str, datetime] = {}
+        self.latest: dict[str, datetime] = protected_latest
         self.seen: set[str] = set()
-        self.history: dict[str, deque] = {}
-        self.feed: deque = deque(maxlen=30)
-        self.last_event: dict | None = None
+        self.history: dict[str, deque] = protected_history
+        self.feed: deque = deque(protected_feed, maxlen=30)
+        self.last_event: dict | None = protected_last_event
         self.updated_at = _now()
 
     def _row(self, roll: str) -> tuple[dict, bool]:
@@ -181,7 +212,7 @@ class ClassStore:
             self.rows = dict(sorted(self.rows.items()))
         return self.rows[roll], created
 
-    def apply(self, events: list[SyncEvent]) -> tuple[list[str], list[str]]:
+    def apply(self, events: list[SyncEvent], family_id: str | None = None) -> tuple[list[str], list[str]]:
         accepted, duplicates = [], []
         if len(self.seen) > MAX_SEEN:
             self.seen.clear()
@@ -191,7 +222,7 @@ class ClassStore:
                 continue
             self.seen.add(ev.event_id)
             accepted.append(ev.event_id)
-            self.last_event = ev.model_dump(mode="json", exclude_unset=True)   # exactly the fields the phone sent
+            self.last_event = ev.model_dump(mode="json", exclude_unset=True, exclude={"family"})   # exactly the fields the phone sent
             now = datetime.now(timezone.utc)
             ts = ev.ts if ev.ts <= now + FUTURE_SLACK else now    # a phone clock set ahead must not freeze her row: use our time
             prev_ts = self.latest.get(ev.student)
@@ -202,6 +233,9 @@ class ClassStore:
             before = None if created else dict(row)
             row.update(step=ev.step, path=ev.path, path_name=_path_name(ev.path), plan_done=ev.plan_done, blocker=ev.blocker,
                        weeks=ev.weeks, next_task=ev.next_task, live=True, last_event_at=_iso(ts))
+            if ev.family and ev.family == family_id:
+                row["_persist"] = True
+                row["_family"] = ev.family
             if row["new"]:                     # roster students keep the roster name
                 row["name"] = ev.name or "New student"
             text = change_text(before, row)

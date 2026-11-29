@@ -17,6 +17,7 @@ Weeks = Annotated[list[PlanDone], Field(min_length=1, max_length=6)]   # done/to
 NextTask = Literal["lesson", "stories", "practice", "documents", "visit", "decide"]     # the kind of next step, never which document
 # A new student's first name, typed on the phone: letters in any script and spaces, no markup or control characters.
 FirstName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=24, pattern=r"^[^\x00-\x1f<>&{}\[\]\\]+$")]
+FamilyId = Annotated[str, StringConstraints(pattern=r"^fam_[a-f0-9]{24}$")]
 
 
 @lru_cache(maxsize=1)
@@ -38,6 +39,7 @@ class SyncEvent(BaseModel):
     name: FirstName | None = None          # sent only for students who joined on the phone
     weeks: Weeks | None = None
     next_task: NextTask | None = None
+    family: FamilyId | None = None         # server-issued opaque family id, never the phone number
 
     @field_validator("path")
     @classmethod
@@ -56,6 +58,12 @@ class SyncBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     events: Annotated[list[SyncEvent], Field(max_length=50)]
+
+
+class FamilyLoginBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    phone: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=16)]
 
 
 class AskBody(BaseModel):

@@ -486,7 +486,7 @@
   });
   $('reset').addEventListener('click', function(){
     if (!window.confirm('Put the class back to the 25 sample students? Live rows from phones will be cleared.')) return;
-    api('/api/reset', { method: 'POST' }).then(function(){ S.keys = {}; closeDrawer(); poll(); toast('Demo reset.'); })
+    api('/api/reset', { method: 'POST' }).then(function(){ S.keys = {}; closeDrawer(); poll(); toast('Demo reset. The Ranjan family was kept.'); })
       .catch(function(e){ toast(e.status === 401 ? 'Reset needs the class code.' : 'Could not reset: the server did not answer.'); });
   });
 

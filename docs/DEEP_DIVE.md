@@ -85,7 +85,7 @@ Phone (installed web app, works offline)              Laptop
 | **Ask OpenPath** | Questions in Tamil or English | **Rules answer the common questions without AI:** who needs help, no path yet, inactive, visits, deadlines, path mix, summary, documents, schemes. Free text goes to Sarvam-105B with **roll numbers in place of names**, and the names are put back after. A "private" rule refuses to list or count students by caste, community, religion, income or gender. 30 questions a minute per address. |
 | **Reset demo** | Back to the sample class | Works both ways (new today). The phone's reset also resets the server if the demo passcode is saved. The teacher's reset makes every phone clear its demo data within 15 s, or when the app is opened. A server restart is not a reset. |
 
-**Server routes:** `GET /api/health` · `POST /api/talk` · `POST /api/sync` · `GET /api/class` · `GET /api/student/{roll}` · `POST /api/ask` · `POST /api/reset`. The student app is served at `/`, and the teacher page at `/teacher`.
+**Server routes:** `GET /api/health` · `POST /api/talk` · `POST /api/family/login` · `POST /api/sync` · `GET /api/class` · `GET /api/student/{roll}` · `POST /api/ask` · `POST /api/reset`. The student app is served at `/`, and the teacher page at `/teacher`.
 
 **Stack:** Python 3.12, FastAPI, uvicorn (one worker), Pydantic v2 (`extra="forbid"`), httpx. Tests: pytest, respx (Sarvam mocked) and Playwright (real Chromium). Hosting: Render free plan, Singapore. Repo: github.com/Maaadhavq/openpath (public).
 
@@ -93,7 +93,8 @@ Phone (installed web app, works offline)              Laptop
 
 | Tier | Data | Who sees it |
 |---|---|---|
-| **Never leaves the phone** | gender, community, family income, documents held, marks, her answers, voice (only transcribed, never stored), scheme eligibility, **family phone number** | the student only |
+| **Never leaves the phone** | gender, community, family income, documents held, marks, her answers, voice (only transcribed, never stored), scheme eligibility | the student only |
+| **Family sign-in only** | family phone (sent once to `/api/family/login`; stored as a keyed HMAC, never raw), opaque family id, signed token | the family account |
 | **Shared with her class teacher** | roll number, first name (students added on the phone), path, plan progress overall and per week, kind of next step, one blocker, time of last update | her class teacher |
 | **Aggregates only** (Horizon 3) | counts by path, blocker and status, never a group under 10 | headmaster, block, district |
 
@@ -101,7 +102,7 @@ How it's enforced:
 - The server's sync model forbids any extra field: sending `community`, `income`, `gender` or `answers` gets a 422.
 - `/api/talk` accepts only `audio` and `question_id`, and the AI never receives the profile.
 - A test captures the logs during a voice call and checks that the transcript isn't in them.
-- The browser tests inspect the phone's real sync requests for profile values and for the family number.
+- The browser tests inspect the phone's real sync requests for profile values; sync events carry only the opaque family id, never the phone number. The phone appears only in the family-login request.
 - Each student's data on the phone sits under her own profile, behind her picture PIN. After 5 wrong tries the phone waits 30 seconds.
 
 ## A6. The 11 schemes
@@ -342,13 +343,13 @@ The "private" rule refuses group lists by caste, income or gender before the AI 
 
 ## B3. Privacy, security, ethics
 
-24. **"What data do you collect?"** For the teacher: roll number, first name (if added on the phone), path, plan progress, kind of next step, one blocker, time of last update. **Caste, income, gender, documents, marks, answers, eligibility and the family phone number never leave the phone.**
+24. **"What data do you collect?"** For the teacher: roll number, first name (if added on the phone), path, plan progress, kind of next step, one blocker, time of last update. **Caste, income, gender, documents, marks, answers and eligibility never leave the phone.** The raw family phone is sent only to the family sign-in endpoint; the server stores a keyed HMAC, never the number, and sync events carry only an opaque family id.
 25. **"How do I know that's true and not just a slide?"** The server rejects any extra field with a 422; tests send community, income, gender and name and check the rejection. The browser tests inspect the phone's real sync requests. The Checks tab counts network calls (0) in the student flow. The code is public.
 26. **"Can a teacher find out a student's caste?"** **No: it's never sent or stored,** and Ask refuses to list or count students by caste, community, religion, income or gender.
 27. **"DPDP Act? Children's data needs parental consent."** We minimise: sensitive data stays on the device, and the server holds only the shared tier. For the pilot: verifiable parental consent at enrollment through the school, a privacy notice in Tamil, data in Indian regions, and deletion on request. We use no real student data today; the class is sample data.
 28. **"Shared family phone: can a sibling see her data?"** Each student has her own picture-PIN profile, and wrong guesses are slowed (5 tries, then 30 s). It's a soft lock, good against siblings and not a bank vault. The pilot adds real accounts.
-29. **"Can someone fake a student's progress?"** Today yes. Sync has no login, so anyone with the link could post for a roll number. That's acceptable for a demo with sample data. **Pilot: the teacher enrolls each phone with a QR code.**
-30. **"What about the family phone number? Isn't that personal data?"** It stays on the phone and is never sent; a test checks every request. With no SMS offline it isn't verified: it only finds the family on that phone.
+29. **"Can someone fake a student's progress?"** Ordinary demo rows still accept sync without a login, so anyone with the link could post for a roll number. The protected Ranjan family uses a signed family token. That is acceptable for a demo with sample data. **Pilot: the teacher enrolls each phone with a QR code.**
+30. **"What about the family phone number? Isn't that personal data?"** It is sent only when the family signs in; the server stores a keyed HMAC, never the raw number, and sync events carry only the opaque family id. There is no SMS verification yet, so knowing the number is enough to open that family account; the picture PIN still protects each student's local profile.
 31. **"Script injection, spam, abuse?"** Names with markup are rejected (422), and quotes are shown as text. There are rate limits on sync (600/min), voice (20/min), Ask (30/min) and wrong teacher codes (20/min). Memory is bounded.
 32. **"Is the gender test meaningful?"** Path matching takes the profile only so the test can prove it's ignored. 1,000 random students with gender flipped: 0 changed. It runs on every phone at every launch.
 33. **"Could the rules be biased?"** The rules are the government's criteria (community, income, school type), coded with sources. We don't add our own criteria. Paths never use the profile at all.

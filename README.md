@@ -21,7 +21,7 @@ pip install -r server/requirements.txt -r server/requirements-dev.txt
 Copy-Item .env.example .env
 ```
 
-Set `DEMO_PASSCODE` in `.env` and use `FAKE_SARVAM=1` to try simulated voice. Enter the passcode in the student app’s Settings to unlock voice locally.
+Set `DEMO_PASSCODE` in `.env` and use `FAKE_SARVAM=1` to try simulated voice. Enter the passcode in the student app’s Settings to unlock voice locally. Set a long random `FAMILY_SECRET` to sign family-account HMACs and tokens; without it the server falls back to the teacher/demo code for local development.
 
 ```powershell
 uvicorn server.main:app --reload --port 8000

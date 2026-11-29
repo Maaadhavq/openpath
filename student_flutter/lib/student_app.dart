@@ -443,9 +443,10 @@ class _StudentHomeState extends State<_StudentHome> {
     ];
   }
 
-  void _openFamily() {
+  Future<void> _openFamily() async {
     FocusScope.of(context).unfocus();
-    final ok = c.openFamily(_phone.text);
+    final ok = await c.openFamily(_phone.text);
+    if (!mounted) return;
     setState(() {
       _error = ok
           ? null
@@ -509,16 +510,19 @@ class _StudentHomeState extends State<_StudentHome> {
       t('குடும்ப போன் எண்', 'Family phone number'),
       phone: true,
       maxLength: 16,
-      submit: _openFamily,
+      submit: () => unawaited(_openFamily()),
     ),
     _note(
       t(
-        'இந்த எண் இந்த போனில் மட்டுமே இருக்கும்.',
-        'This number stays on this phone.',
+        'இந்த எண் உள்நுழைவுக்காக சேவையகத்திற்கு அனுப்பப்படும். சேவையகம் அதை மறைக்கப்பட்ட வடிவில் மட்டுமே சேமிக்கும்; முழு எண் சேமிக்கப்படாது.',
+        'This number is sent for family sign-in. The server stores only a protected hash, never the number.',
       ),
     ),
     if (_error case (final ta, final en)) _message(t(ta, en)),
-    _action(t('குடும்பத்தைத் திற', 'Open family'), _openFamily),
+    _action(
+      t('குடும்பத்தைத் திற', 'Open family'),
+      () => unawaited(_openFamily()),
+    ),
     TextButton(
       onPressed: _createFamily,
       child: Text(t('புதிய குடும்பம்', 'New family')),
@@ -1878,8 +1882,8 @@ class _StudentHomeState extends State<_StudentHome> {
     final confirm = await _confirm(
       t('மாதிரியை மீட்டமைக்கவா?', 'Reset the demo?'),
       t(
-        'இந்தச் சாதனத்தில் உள்ள குடும்பங்கள், சுயவிவரங்கள், முன்னேற்றம் அழிக்கப்படும்.',
-        'This clears families, profiles, and progress stored on this device.',
+        'இந்தச் சாதனத்தில் உள்ள மாதிரித் தரவு அழிக்கப்படும். ரஞ்சன் குடும்பமும் அதன் மாணவர்களும் அப்படியே இருக்கும்.',
+        'This clears demo families, profiles, and progress on this device. The Ranjan family and its students stay.',
       ),
       t('மீட்டமை', 'Reset'),
       from: context,
@@ -1890,7 +1894,7 @@ class _StudentHomeState extends State<_StudentHome> {
     _backToFamily();
     _navigate(0);
     if (context.mounted) Navigator.pop(context);
-    _notice(t('மாதிரி மீட்டமைக்கப்பட்டது.', 'Demo reset.'));
+    _notice(t('மாதிரி மீட்டமைக்கப்பட்டது. ரஞ்சன் குடும்பம் அப்படியே வைக்கப்பட்டது.', 'Demo reset. The Ranjan family was kept.'));
   }
 }
 

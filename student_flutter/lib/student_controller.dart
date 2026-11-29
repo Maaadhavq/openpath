@@ -14,8 +14,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'engine.dart';
 
 const _demoPhone = '9876543210';
+const _protectedFamily = '1234567890';
+const _protectedFamilyName = 'Ranjan';
 const _stateKey = 'openpath.native.v1';
 const _limitPcmBytes = 24 * 16000 * 2;
+
+bool _isProtectedFamily(String? phone) => phone == _protectedFamily;
 const _sampleAnswers = {
   'home': 'accounts',
   'school': 'science',
@@ -40,12 +44,27 @@ String _pinDigest(String id, List<String> pin) =>
     sha256.convert(utf8.encode('$id:${pin.join(',')}')).toString();
 
 class FamilyRecord {
-  const FamilyRecord(this.phone, this.name);
+  const FamilyRecord(this.phone, this.name, {this.serverId, this.token});
 
   final String phone;
   final String name;
+  final String? serverId;
+  final String? token;
 
-  JsonMap toJson() => {'phone': phone, 'name': name};
+  JsonMap toJson() => {
+    'phone': phone,
+    'name': name,
+    if (serverId != null) 'serverId': serverId,
+    if (token != null) 'token': token,
+  };
+}
+
+class FamilyAccount {
+  const FamilyAccount(this.id, this.name, this.token);
+
+  final String id;
+  final String name;
+  final String token;
 }
 
 class StudentRecord {
@@ -140,13 +159,24 @@ class StudentController extends ChangeNotifier {
     controller._seed();
     final saved = await prefs.getString(_stateKey);
     if (saved != null) controller._restore(saved);
+    if (controller._enqueueProtectedSnapshots()) {
+      await controller._save();
+    }
     if (controller._api != null) {
       controller._timer = Timer.periodic(const Duration(seconds: 15), (_) {
         unawaited(controller.flushProgress());
+        if (controller._hasProtectedMembers &&
+            controller._families[_protectedFamily]?.serverId == null) {
+          unawaited(controller.refreshFamilyAccount(_protectedFamily));
+        }
         if (controller._publicVoice == null) {
           unawaited(controller.refreshVoiceAvailability());
         }
       });
+      if (controller._hasProtectedMembers ||
+          controller._families[_protectedFamily]?.serverId != null) {
+        unawaited(controller.refreshFamilyAccount(_protectedFamily));
+      }
       unawaited(controller.flushProgress());
       unawaited(controller.refreshVoiceAvailability());
     }
@@ -200,6 +230,10 @@ class StudentController extends ChangeNotifier {
 
   void _seed() {
     _families[_demoPhone] = const FamilyRecord(_demoPhone, 'Kavya’s family');
+    _families.putIfAbsent(
+      _protectedFamily,
+      () => const FamilyRecord(_protectedFamily, _protectedFamilyName),
+    );
     final kavya = StudentRecord(
       id: 'demo-kavya',
       name: 'Kavya',
@@ -225,7 +259,12 @@ class StudentController extends ChangeNotifier {
     try {
       final json = jsonDecode(data) as JsonMap;
       final families = (json['families'] as List).map((value) {
-        return FamilyRecord(value['phone'] as String, value['name'] as String);
+        return FamilyRecord(
+          value['phone'] as String,
+          value['name'] as String,
+          serverId: value['serverId'] as String?,
+          token: value['token'] as String?,
+        );
       }).toList();
       final students = (json['students'] as List)
           .map(
@@ -238,6 +277,15 @@ class StudentController extends ChangeNotifier {
           .toList();
       _families.addEntries(
         families.map((record) => MapEntry(record.phone, record)),
+      );
+      // The Ranjan family is a protected fixture, not demo data. Keep any cached
+      // server account while forcing its display name.
+      final protected = _families[_protectedFamily];
+      _families[_protectedFamily] = FamilyRecord(
+        _protectedFamily,
+        _protectedFamilyName,
+        serverId: protected?.serverId,
+        token: protected?.token,
       );
       _students.addEntries(
         students.map((record) => MapEntry(record.id, record)),
@@ -296,13 +344,17 @@ class StudentController extends ChangeNotifier {
 
   void _enqueueProgress() {
     final record = _student;
-    if (_api == null || record == null || record.roll.isEmpty) return;
+    if (record != null) _enqueueProgressFor(record);
+  }
+
+  bool _enqueueProgressFor(StudentRecord record, {bool force = false}) {
+    if (_api == null || record.roll.isEmpty) return false;
     final projection = engine.progressOf(
-      answers,
-      pathId,
-      pathId == null ? null : plan,
-      done,
-      profile,
+      record._answers,
+      record._pathId,
+      record._pathId == null ? null : record._plan,
+      record._done,
+      record._profile,
     );
     final publicFields = <String, dynamic>{
       'student': record.roll,
@@ -317,15 +369,29 @@ class StudentController extends ChangeNotifier {
         field: projection[field],
       if (!record.id.startsWith('demo-') && record.name.isNotEmpty)
         'name': record.name,
+      if (_isProtectedFamily(record.familyPhone) &&
+          _families[record.familyPhone]?.serverId != null)
+        'family': _families[record.familyPhone]!.serverId,
     };
     final comparable = jsonEncode(publicFields);
-    if (record._lastProgress == comparable) return;
+    if (!force && record._lastProgress == comparable) return false;
     record._lastProgress = comparable;
     _queue.add({
       'event_id': _id(),
       'ts': DateTime.now().toUtc().toIso8601String(),
       ...publicFields,
     });
+    return true;
+  }
+
+  bool _enqueueProtectedSnapshots() {
+    var queued = false;
+    for (final record in _students.values) {
+      if (_isProtectedFamily(record.familyPhone) && record.roll.isNotEmpty) {
+        queued = _enqueueProgressFor(record, force: true) || queued;
+      }
+    }
+    return queued;
   }
 
   Future<void> flushProgress() {
@@ -337,34 +403,98 @@ class StudentController extends ChangeNotifier {
     await _writes;
     while (_queue.isNotEmpty && !_disposed) {
       final batch = _queue.take(50).toList();
+      final groups = <String?, List<JsonMap>>{};
+      for (final event in batch) {
+        final familyId = event['family'] as String?;
+        groups.putIfAbsent(familyId, () => []).add(event);
+      }
+      var acknowledged = false;
       try {
-        final confirmed = await _api!.sync(batch);
-        if (confirmed.isEmpty) return;
-        _queue.removeWhere((event) => confirmed.contains(event['event_id']));
-        await _save();
+        for (final entry in groups.entries) {
+          final token = entry.key == null ? null : _familyToken(entry.key!);
+          final confirmed = await _api!.sync(
+            entry.value,
+            familyToken: token,
+          );
+          if (confirmed.isNotEmpty) {
+            _queue.removeWhere(
+              (event) => confirmed.contains(event['event_id']),
+            );
+            acknowledged = true;
+            await _save();
+          }
+        }
       } on Object {
+        if (groups.keys.any((id) => id != null)) {
+          unawaited(refreshFamilyAccount(_protectedFamily));
+        }
         return; // Leave unacknowledged snapshots queued for the next attempt.
       }
+      if (!acknowledged) return;
     }
   }
 
-  bool openFamily(String phone) {
+  String? _familyToken(String serverId) {
+    for (final family in _families.values) {
+      if (family.serverId == serverId) return family.token;
+    }
+    return null;
+  }
+
+  bool get _hasProtectedMembers => _students.values.any(
+    (student) => _isProtectedFamily(student.familyPhone),
+  );
+
+  Future<bool> openFamily(String phone) async {
     final normalized = _phone(phone);
     if (normalized == null) return _reject('phone');
     if (!_families.containsKey(normalized)) return _reject('family_missing');
     _familyPhone = normalized;
     _changed();
+    if (_isProtectedFamily(normalized) && _api != null) {
+      unawaited(refreshFamilyAccount(normalized));
+    }
     return true;
   }
 
-  void openDemoFamily() => openFamily(_demoPhone);
+  void openDemoFamily() {
+    _familyPhone = _demoPhone;
+    _changed();
+  }
 
   bool createFamily(String phone, String name) {
     final normalized = _phone(phone);
     if (normalized == null) return _reject('phone');
     if (_families.containsKey(normalized)) return _reject('family_exists');
     _families[normalized] = FamilyRecord(normalized, name.trim());
-    return openFamily(normalized);
+    _familyPhone = normalized;
+    _changed();
+    return true;
+  }
+
+  Future<bool> refreshFamilyAccount(String phone) async {
+    final normalized = _phone(phone);
+    final api = _api;
+    if (normalized == null || api == null) return false;
+    final existing = _families[normalized];
+    if (existing == null) return false;
+    try {
+      final account = await api.familyLogin(normalized);
+      if (account == null) return false;
+      _families[normalized] = FamilyRecord(
+        normalized,
+        account.name,
+        serverId: account.id,
+        token: account.token,
+      );
+      _enqueueProtectedSnapshots();
+      await _save();
+      unawaited(flushProgress());
+      _notify();
+      return true;
+    } on Object {
+      return false; // Offline or a sleeping server: the local family still works.
+    }
   }
 
   void switchFamily() {
@@ -683,16 +813,38 @@ class StudentController extends ChangeNotifier {
   }
 
   Future<void> resetDemo() async {
+    final keepProtectedFamily = _isProtectedFamily(_familyPhone);
+    final protectedFamilies = _families.entries
+        .where((entry) => _isProtectedFamily(entry.key))
+        .toList();
+    final protectedStudents = _students.entries
+        .where((entry) => _isProtectedFamily(entry.value.familyPhone))
+        .toList();
+    final protectedRolls = protectedStudents
+        .map((entry) => entry.value.roll)
+        .where((roll) => roll.isNotEmpty)
+        .toSet();
+
     _endSession();
-    _familyPhone = null;
-    _families.clear();
-    _students.clear();
-    _queue.clear();
+    _families
+      ..clear()
+      ..addEntries(protectedFamilies);
+    _students
+      ..clear()
+      ..addEntries(protectedStudents);
+    _queue.removeWhere((event) => !protectedRolls.contains(event['student']));
     _failedPins.clear();
     _pinLockedUntil.clear();
     _seed();
+    _familyPhone = keepProtectedFamily ? _protectedFamily : null;
     _error = null;
+    // Keep the server's protected rows marked even after a local reset.
+    _enqueueProtectedSnapshots();
     await _save();
+    unawaited(flushProgress());
+    if (_api != null && _hasProtectedMembers) {
+      unawaited(refreshFamilyAccount(_protectedFamily));
+    }
     _notify();
   }
 
@@ -757,11 +909,16 @@ class _DemoApi {
     return payload['public_voice'] == true;
   }
 
-  Future<Set<String>> sync(List<JsonMap> events) async {
+  Future<Set<String>> sync(
+    List<JsonMap> events, {
+    String? familyToken,
+  }) async {
+    final headers = {'Content-Type': 'application/json'};
+    if (familyToken != null) headers['X-Family-Token'] = familyToken;
     final response = await _client
         .post(
           origin.resolve('/api/sync'),
-          headers: {'Content-Type': 'application/json'},
+          headers: headers,
           body: jsonEncode({'events': events}),
         )
         .timeout(const Duration(seconds: 12));
@@ -772,6 +929,28 @@ class _DemoApi {
       ...(payload['accepted'] as List),
       ...(payload['duplicates'] as List),
     ].whereType<String>().where(attempted.contains).toSet();
+  }
+
+  Future<FamilyAccount?> familyLogin(String phone) async {
+    final response = await _client
+        .post(
+          origin.resolve('/api/family/login'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'phone': phone}),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) {
+      throw StateError('Family sign-in failed');
+    }
+    final payload = jsonDecode(utf8.decode(response.bodyBytes)) as JsonMap;
+    final id = payload['id'];
+    final name = payload['name'];
+    final token = payload['token'];
+    if (id is! String || name is! String || token is! String) {
+      throw StateError('Bad family account response');
+    }
+    return FamilyAccount(id, name, token);
   }
 
   Future<VoiceResponse> talk(

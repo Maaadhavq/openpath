@@ -238,4 +238,115 @@ void main() {
       expect(requests, hasLength(2));
     },
   );
+
+  test('keeps the Ranjan family and its students across Reset demo', () async {
+    final original = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = original);
+
+    final controller = await StudentController.load(engine, apiUrl: '');
+    addTearDown(controller.dispose);
+
+    expect(await controller.openFamily('1234567890'), isTrue);
+    expect(controller.family?.name, 'Ranjan');
+    expect(
+      controller.registerStudent('26', 'Ranjan Student', [
+        'sun',
+        'leaf',
+        'star',
+      ], kavyaProfile),
+      isTrue,
+    );
+    final id = controller.student!.id;
+    controller.answer('home', 'accounts');
+
+    await controller.resetDemo();
+    expect(controller.family?.name, 'Ranjan');
+    expect(controller.student, isNull);
+    expect(controller.familyStudents.any((student) => student.id == id), isTrue);
+
+    // Switching away and resetting the demo still leaves the Ranjan family intact.
+    controller.switchFamily();
+    controller.openDemoFamily();
+    await controller.resetDemo();
+    expect(controller.family, isNull);
+    expect(await controller.openFamily('1234567890'), isTrue);
+    expect(controller.family?.name, 'Ranjan');
+    expect(controller.familyStudents.any((student) => student.id == id), isTrue);
+    expect(controller.unlockStudent(id, ['sun', 'leaf', 'star']), isTrue);
+    expect(controller.answers['home'], 'accounts');
+  });
+
+  test('signs in Ranjan and sends family-linked progress with its token', () async {
+    final original = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = original);
+
+    const familyId = 'fam_5f1c9a7d3b2e4c6a8d0f1e2b';
+    const token = 'ranjan-token';
+    final syncs = <({String? token, JsonMap body})>[];
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      if (request.uri.path == '/api/health') {
+        request.response.headers.contentType = ContentType.json;
+        request.response.write('{"ok":true}');
+      } else if (request.uri.path == '/api/family/login') {
+        final body =
+            jsonDecode(await utf8.decoder.bind(request).join()) as JsonMap;
+        expect(body['phone'], '1234567890');
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode({'id': familyId, 'name': 'Ranjan', 'token': token}),
+        );
+      } else if (request.uri.path == '/api/sync') {
+        final body =
+            jsonDecode(await utf8.decoder.bind(request).join()) as JsonMap;
+        syncs.add((
+          token: request.headers.value('x-family-token'),
+          body: body,
+        ));
+        final batch = body['events'] as List;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode({
+            'accepted': batch.map((event) => event['event_id']).toList(),
+            'duplicates': [],
+          }),
+        );
+      } else {
+        request.response.statusCode = HttpStatus.notFound;
+      }
+      await request.response.close();
+    });
+
+    final controller = await StudentController.load(
+      engine,
+      apiUrl: 'http://127.0.0.1:${server.port}',
+    );
+    addTearDown(controller.dispose);
+    await controller.openFamily('1234567890');
+    expect(await controller.refreshFamilyAccount('1234567890'), isTrue);
+    expect(controller.family?.serverId, familyId);
+    expect(controller.family?.token, token);
+
+    expect(
+      controller.registerStudent('26', 'Ranjan Student', [
+        'sun',
+        'leaf',
+        'star',
+      ], kavyaProfile),
+      isTrue,
+    );
+    controller.answer('home', 'accounts');
+    await controller.flushProgress();
+
+    expect(syncs, hasLength(1));
+    expect(syncs.single.token, token);
+    final event = (syncs.single.body['events'] as List).cast<JsonMap>().single;
+    expect(event['student'], '10B-26');
+    expect(event['family'], familyId);
+  });
 }

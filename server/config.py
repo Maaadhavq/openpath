@@ -43,6 +43,7 @@ class Settings:
     sync_per_minute: int = 600
     public_voice: bool = False
     public_voice_daily_limit: int = 200
+    family_secret: str = ""          # HMAC key for family phone lookup and family tokens
 
 
 def load_settings() -> Settings:
@@ -66,4 +67,5 @@ def load_settings() -> Settings:
         sync_per_minute=int(env("SYNC_PER_MINUTE", "600")),
         public_voice=env("PUBLIC_VOICE", "0").strip() in ("1", "true", "yes"),
         public_voice_daily_limit=int(env("PUBLIC_VOICE_DAILY_LIMIT", "200")),
+        family_secret=env("FAMILY_SECRET", ""),
     )

@@ -17,7 +17,8 @@ from starlette.formparsers import MultiPartParser
 
 from . import ask, talk
 from .config import APP_DIR, TEACHER_DIR, VERSION, Settings, load_settings
-from .schemas import AskBody, SyncBody
+from .families import FamilyStore
+from .schemas import AskBody, FamilyLoginBody, SyncBody
 from .store import ClassStore
 
 # Windows can map .js to text/plain, which breaks module scripts. Set the types we serve explicitly.
@@ -78,6 +79,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         log.warning("DEMO_PASSCODE and TEACHER_CODE are not set: /api/reset will refuse every request")
     if not settings.fake_sarvam and not settings.sarvam_api_key:
         log.warning("SARVAM_API_KEY is not set and FAKE_SARVAM is off: voice answers will fail and the app falls back to taps")
+    if not settings.family_secret:
+        log.warning("FAMILY_SECRET is not set: family HMACs and tokens fall back to the teacher/demo code or a development key")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -92,10 +95,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     public_daily_limiter = RateLimiter(settings.public_voice_daily_limit, window=86400)
     ask_limiter = RateLimiter(30)
     sync_limiter = RateLimiter(settings.sync_per_minute)
+    family_limiter = RateLimiter(30)
     wrong_codes = RateLimiter(20)              # at most 20 wrong teacher codes a minute per address
     store = ClassStore()
     app.state.store = store
     teacher_code = settings.teacher_code or settings.demo_passcode
+    family_store = FamilyStore(settings.family_secret or teacher_code or "openpath-dev-family-secret")
+    app.state.families = family_store
 
     def passcode_ok(request: Request) -> bool:
         given = request.headers.get("x-demo-passcode", "")
@@ -187,12 +193,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             res["usage"] = {"audio_seconds": round(seconds, 2), "llm": usage, "llm_error": llm_error}
         return res
 
+    @app.post("/api/family/login")
+    async def api_family_login(body: FamilyLoginBody, request: Request):
+        if not family_limiter.allow(client_ip(request)):
+            return error(429, "rate_limited")
+        family = family_store.login(body.phone)
+        if family is None:
+            return error(404, "family_missing")
+        return {"id": family.id, "name": family.name, "token": family_store.issue_token(family.id)}
+
     @app.post("/api/sync")
     async def api_sync(body: SyncBody, request: Request):
         if not sync_limiter.allow(client_ip(request)):
             return error(429, "rate_limited")        # the phone keeps the events and retries
-        accepted, duplicates = store.apply(body.events)
-        log.info("sync accepted=%d duplicates=%d", len(accepted), len(duplicates))
+        family_id = family_store.verify_token(request.headers.get("x-family-token"))
+        event_families = {ev.family for ev in body.events if ev.family}
+        if event_families:
+            if family_id is None:
+                return error(401, "family_token")
+            if event_families != {family_id}:
+                return error(403, "family_mismatch")
+        accepted, duplicates = store.apply(body.events, family_id)
+        log.info("sync accepted=%d duplicates=%d family=%s", len(accepted), len(duplicates), family_id or "-")
         return {"accepted": accepted, "duplicates": duplicates}
 
     @app.get("/api/class")
@@ -226,8 +248,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not (passcode_ok(request) or teacher_ok(request)):
             return error(401, "bad_passcode")
         store.reset()
-        log.info("reset: class store re-seeded")
-        return {"ok": True, "reset_at": store.reset_at}
+        log.info("reset: class store re-seeded; %d protected row(s) kept", store.protected_count)
+        return {"ok": True, "reset_at": store.reset_at, "protected": store.protected_count}
 
     app.mount("/teacher", WebStaticFiles(directory=TEACHER_DIR, html=True), name="teacher")
     app.mount("/", WebStaticFiles(directory=APP_DIR, html=True), name="app")

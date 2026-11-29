@@ -32,6 +32,15 @@ MAX_TALK_BODY = 1_600_000       # the WAV (1.5 MB at most) plus the form overhea
 log = logging.getLogger("openpath")
 
 
+class WebStaticFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if path.endswith((".js", ".mjs", ".css", ".webmanifest")):
+            # Mutable URLs must update promptly. The student worker caches its offline copy.
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+
 class RateLimiter:
     """In-memory sliding window: at most `limit` requests per `window` seconds per key."""
 
@@ -220,8 +229,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         log.info("reset: class store re-seeded")
         return {"ok": True, "reset_at": store.reset_at}
 
-    app.mount("/teacher", StaticFiles(directory=TEACHER_DIR, html=True), name="teacher")
-    app.mount("/", StaticFiles(directory=APP_DIR, html=True), name="app")
+    app.mount("/teacher", WebStaticFiles(directory=TEACHER_DIR, html=True), name="teacher")
+    app.mount("/", WebStaticFiles(directory=APP_DIR, html=True), name="app")
     return app
 
 

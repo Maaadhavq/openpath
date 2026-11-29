@@ -1,6 +1,6 @@
 # OpenPath design: Pulli
 
-How OpenPath looks, and why. Read this before changing any colour, font or icon. It replaces the old green and ochre tokens that CLAUDE.md §11 described.
+How OpenPath looks, and why. Read this before changing any colour, font or icon.
 
 **The idea:** the look comes from Tamil Nadu's own visual world, not from an app template.
 - **Colour** comes from Kanchipuram silk, using the weavers' own names for the colours. A Kanchipuram sari pairs a body colour with a contrasting border, so each screen uses one body colour (peacock blue) and at most one contrast colour.

@@ -2,7 +2,7 @@
 
 - every text colour meets WCAG AA (4.5:1) on each surface it is drawn on, and the plan dots meet 3:1, in light and
   dark, on both the student app and the teacher page. The colours are read from the page's own CSS variables;
-- the self-hosted fonts load, also with the network off (no font CDN, CLAUDE.md section 2.5);
+- the self-hosted fonts load even when the network is off;
 - no screen scrolls sideways at phone width.
 """
 from __future__ import annotations

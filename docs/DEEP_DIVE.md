@@ -328,7 +328,7 @@ The "private" rule refuses group lists by caste, income or gender before the AI 
 |---|---|
 | Teacher page "Could not reach the server" | The free server is waking: wait about a minute. Open `/teacher` 15 minutes before presenting. |
 | Voice fails or is slow | "Voice needs a signal; tapping always works." Tap the picture. |
-| Voice errors on every try | Switch back to simulated: Render dashboard → openpath → Environment → set `FAKE_SARVAM` to `1` → Save. It redeploys in about a minute. Or ask Claude to switch back. |
+| Voice errors on every try | Switch back to simulated: Render dashboard → openpath → Environment → set `FAKE_SARVAM` to `1` → **Save and deploy** (about a minute). Or ask Claude to switch back. |
 | Phone shows an old look or old behaviour | Reload the app twice (the version is in Settings: should be op-v10). |
 | Kavya's row didn't update | Check the phone says "Synced". Is the teacher page the front tab? (Background tabs refresh once a minute.) |
 | Need a clean start | Reset demo on the teacher page (clears the phones too), or on the phone with the demo passcode saved. |

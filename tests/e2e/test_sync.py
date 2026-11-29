@@ -143,3 +143,28 @@ def test_new_student_filled_in_offline_reaches_the_teacher(page, context, browse
     page.wait_for_selector("#planDone")
     assert page.inner_text("#planDone").startswith(f"1/{total}")
     laptop.close()
+
+
+def test_reset_on_the_phone_also_resets_the_teacher_page(page, server):
+    """Reset demo on the phone clears the phone and, with the demo passcode saved, the class on the server too."""
+    httpx.post(server + "/api/reset", headers={"X-Demo-Passcode": PASSCODE})
+    page.add_init_script(f"localStorage.setItem('op.passcode', '{PASSCODE}')")
+    open_app(page, server)
+    kavya_to_plan(page)
+    page.wait_for_function("document.getElementById('phStatus').innerText.includes('Synced')")
+    assert kavya_row(server)["path"] == "labtech"
+    page.click("[data-act=settings]")
+    page.click(".sheet [data-act=reset]")
+    page.wait_for_selector(".toast:has-text('teacher page')")
+    assert "on this phone and the teacher page" in page.inner_text(".toast")
+    row = kavya_row(server)
+    assert row["path"] is None and row["plan_done"] is None
+    page.wait_for_selector("[data-act=who][data-id=kavya]")          # the phone is back at "Who is using this phone?"
+
+
+def test_reset_without_passcode_says_the_teacher_page_was_not_reset(page, server):
+    open_app(page, server)
+    page.click("[data-act=settings]")
+    page.click(".sheet [data-act=reset]")
+    page.wait_for_selector(".toast")
+    assert "enter the demo passcode in Settings" in page.inner_text(".toast")

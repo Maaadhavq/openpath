@@ -605,7 +605,18 @@ document.addEventListener('click', function(ev){
     try { Object.keys(localStorage).forEach(function(k){ if (k.indexOf('op.state.') === 0) localStorage.removeItem(k); }); } catch (e) {}
     store('op.students', null);
     clearQueue();
-    S = freshState(); render(); toast(L('டெமோ மீட்டமைக்கப்பட்டது.', 'Demo reset.')); return;
+    S = freshState(); render();
+    // Also reset the class on the server, so the teacher page starts fresh too (needs the demo passcode from Settings).
+    var code = recall('op.passcode');
+    if (!code) { toast(L('இந்த போனில் மீட்டமைக்கப்பட்டது. ஆசிரியர் பக்கத்தையும் மீட்டமைக்க, அமைப்புகளில் டெமோ கடவுக்குறியீட்டை உள்ளிடு.', 'Reset on this phone. To reset the teacher page too, enter the demo passcode in Settings.')); return; }
+    fetch('/api/reset', { method: 'POST', headers: { 'X-Demo-Passcode': code } }).then(function(r){
+      toast(r.ok ? L('டெமோ மீட்டமைக்கப்பட்டது: இந்த போனும் ஆசிரியர் பக்கமும்.', 'Demo reset on this phone and the teacher page.')
+        : r.status === 401 ? L('இந்த போனில் மீட்டமைக்கப்பட்டது. கடவுக்குறியீடு தவறு, ஆசிரியர் பக்கம் மாறவில்லை.', 'Reset on this phone. The passcode is wrong, so the teacher page was not reset.')
+        : L('இந்த போனில் மீட்டமைக்கப்பட்டது. ஆசிரியர் பக்கம் மீட்டமைக்கப்படவில்லை.', 'Reset on this phone. The teacher page was not reset.'));
+    }).catch(function(){
+      toast(L('இந்த போனில் மீட்டமைக்கப்பட்டது. இணையம் இல்லை, ஆசிரியர் பக்கம் மீட்டமைக்கப்படவில்லை.', 'Reset on this phone. No signal, so the teacher page was not reset.'));
+    });
+    return;
   }
 });
 document.addEventListener('change', function(ev){

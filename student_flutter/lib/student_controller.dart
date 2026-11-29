@@ -143,8 +143,12 @@ class StudentController extends ChangeNotifier {
     if (controller._api != null) {
       controller._timer = Timer.periodic(const Duration(seconds: 15), (_) {
         unawaited(controller.flushProgress());
+        if (controller._publicVoice == null) {
+          unawaited(controller.refreshVoiceAvailability());
+        }
       });
       unawaited(controller.flushProgress());
+      unawaited(controller.refreshVoiceAvailability());
     }
     return controller;
   }
@@ -162,6 +166,8 @@ class StudentController extends ChangeNotifier {
   String _language = 'ta';
   ThemeMode _theme = ThemeMode.system;
   String _passcode = '';
+  bool? _publicVoice;
+  Future<void>? _checkingVoice;
   String? _error;
   Timer? _timer;
   Future<void> _writes = Future.value();
@@ -187,7 +193,9 @@ class StudentController extends ChangeNotifier {
   String get language => _language;
   ThemeMode get themeMode => _theme;
   String get passcode => _passcode;
-  bool get voiceConfigured => _api != null && passcode.isNotEmpty;
+  bool get publicVoice => _publicVoice == true;
+  bool get voiceConfigured =>
+      _api != null && (publicVoice || passcode.isNotEmpty);
   String? get error => _error;
 
   void _seed() {
@@ -543,6 +551,25 @@ class StudentController extends ChangeNotifier {
     _changed();
   }
 
+  Future<void> refreshVoiceAvailability() {
+    final api = _api;
+    if (api == null || _disposed) return Future.value();
+    return _checkingVoice ??= _checkVoiceAvailability(api).whenComplete(() {
+      _checkingVoice = null;
+    });
+  }
+
+  Future<void> _checkVoiceAvailability(_DemoApi api) async {
+    try {
+      final publicVoice = await api.voiceIsPublic();
+      if (_disposed || _publicVoice == publicVoice) return;
+      _publicVoice = publicVoice;
+      _notify();
+    } on Object {
+      // Keep the last known setting if the server is unreachable.
+    }
+  }
+
   Future<void> pickPhoto() async {
     final record = _student;
     final session = _session;
@@ -627,11 +654,14 @@ class StudentController extends ChangeNotifier {
       final result = await _api!.talk(
         questionId,
         _wave(pcm.takeBytes()),
-        passcode,
+        publicVoice ? '' : passcode,
       );
       return _session == session ? result : null;
     } on Object {
-      if (_session == session) _reject('voice');
+      if (_session == session) {
+        _reject('voice');
+        unawaited(refreshVoiceAvailability());
+      }
       return null;
     } finally {
       _recordingClosed = null;
@@ -718,6 +748,15 @@ class _DemoApi {
   final Uri origin;
   final _client = http.Client();
 
+  Future<bool> voiceIsPublic() async {
+    final response = await _client
+        .get(origin.resolve('/api/health'))
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) throw StateError('Health check failed');
+    final payload = jsonDecode(utf8.decode(response.bodyBytes)) as JsonMap;
+    return payload['public_voice'] == true;
+  }
+
   Future<Set<String>> sync(List<JsonMap> events) async {
     final response = await _client
         .post(
@@ -741,11 +780,11 @@ class _DemoApi {
     String passcode,
   ) async {
     final request = http.MultipartRequest('POST', origin.resolve('/api/talk'))
-      ..headers['X-Demo-Passcode'] = passcode
       ..fields['question_id'] = questionId
       ..files.add(
         http.MultipartFile.fromBytes('audio', wav, filename: 'answer.wav'),
       );
+    if (passcode.isNotEmpty) request.headers['X-Demo-Passcode'] = passcode;
     final stream = await _client
         .send(request)
         .timeout(const Duration(seconds: 22));

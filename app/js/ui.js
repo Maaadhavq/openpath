@@ -5,7 +5,7 @@ import { esc, joinL, catL, STR } from './strings.js';
 import { runChecks, lastChecks, measureAppSize } from './checks.js';
 import { initAudio, playClips, stopClips } from './audio.js';
 import { startRecording, stopRecording, cancelRecording, isRecording, sendTalk } from './voice.js';
-import { initSync, enqueue, clearQueue, netFailed, noteReset } from './sync.js';
+import { initSync, enqueue, clearQueue, netFailed, noteReset, isPublicVoice, checkReset } from './sync.js';
 
 const KAVYA_ROLL = '10B-07';      // Kavya's roll number in class 10-B
 let APP_VERSION = null;           // the service-worker cache name, e.g. op-v3
@@ -507,7 +507,7 @@ function sheetSettings(){
     '<div class="field"><span class="label">' + text(STR.language) + '</span><div class="seg">' + langs.map(function(x){ return '<button data-act="setlang" data-v="' + x[0] + '" lang="' + x[0] + '" aria-pressed="' + (S.lang === x[0]) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div></div>' +
     '<button class="theme-toggle" type="button" role="switch" data-act="toggle-theme" aria-checked="' + window.openPathAppearance.isDark() + '">' + text(STR.darkMode) +
       '<span class="theme-track" aria-hidden="true"></span></button>' +
-    '<div class="field"><label class="label" for="passcode">' + text(STR.passcode) + '</label><div class="row"><input class="inp" id="passcode" inputmode="numeric" autocomplete="off" value="' + esc(recall('op.passcode') || '') + '"><button class="btn" data-act="save-passcode">' + text(STR.save) + '</button></div></div>' +
+    (isPublicVoice() ? '' : '<div class="field"><label class="label" for="passcode">' + text(STR.passcode) + '</label><div class="row"><input class="inp" id="passcode" inputmode="numeric" autocomplete="off" value="' + esc(recall('op.passcode') || '') + '"><button class="btn" data-act="save-passcode">' + text(STR.save) + '</button></div></div>') +
     '<div class="sheet-actions"><button class="link" data-act="open-checks">' + text(STR.checks) + '</button><button class="link" data-act="reset">' + text(STR.resetDemo) + '</button></div>' +
     '<p class="note"><span class="inline">' + text(STR.version) + '</span>: ' + (APP_VERSION ? esc(APP_VERSION) : text(STR.notInstalled)) + '</p>' +
     '<button class="btn" data-act="close-sheet">' + text(STR.close) + '</button></div></div>';
@@ -662,11 +662,11 @@ function onSpeak(qid){
     });
 }
 function finishRecording(){
-  var qid = V.qid;
+  var qid = V.qid, publicVoice = isPublicVoice();
   stopRecording().then(function(rec){
     if (!rec || rec.seconds < 0.8) { V = { state:'idle', qid:qid, note:STR.tooShort }; render(); return; }
     V = { state:'busy', qid:qid }; render();
-    return sendTalk(rec.wav, qid, recall('op.passcode') || '').then(function(res){
+    return sendTalk(rec.wav, qid, publicVoice ? null : recall('op.passcode')).then(function(res){
       if (S.answers[qid] || V.qid !== qid) return;       // she already tapped an answer
       V = { state:'result', qid:qid, transcript:res.transcript, suggestion:res.suggestion, fake:!!res.fake };
       render();
@@ -676,7 +676,8 @@ function finishRecording(){
   }).catch(function(err){
     V = { state:'idle', qid:qid }; render();
     var st = err && err.status;
-    toast(st === 401 ? STR.needPasscode : st === 429 ? STR.tooMany : STR.voiceFailed);
+    if (st === 401) checkReset();
+    toast(st === 401 && !publicVoice ? STR.needPasscode : st === 429 ? STR.tooMany : STR.voiceFailed);
   });
 }
 
@@ -799,9 +800,14 @@ document.addEventListener('click', function(ev){
   if (a === 'rerun') { runChecks(); render(); toast(L('சோதனைகள் மீண்டும் ஓடின.', 'Checks ran again.')); return; }
   if (a === 'reset') {
     resetLocal();
-    // Also reset the class on the server, so the teacher page starts fresh too (needs the demo passcode from Settings).
+    // A saved demo passcode still authorizes a class reset.
     var code = recall('op.passcode');
-    if (!code) { toast(L('இந்த போனில் மீட்டமைக்கப்பட்டது. ஆசிரியர் பக்கத்தையும் மீட்டமைக்க, அமைப்புகளில் டெமோ கடவுக்குறியீட்டை உள்ளிடு.', 'Reset on this phone. To reset the teacher page too, enter the demo passcode in Settings.')); return; }
+    if (!code) {
+      toast(isPublicVoice()
+        ? L('இந்த போனில் மீட்டமைக்கப்பட்டது. வகுப்பை மீட்டமைக்க ஆசிரியர் பலகையைப் பயன்படுத்து.', 'Reset on this phone. Use the teacher dashboard to reset the class.')
+        : L('இந்த போனில் மீட்டமைக்கப்பட்டது. ஆசிரியர் பக்கத்தையும் மீட்டமைக்க, அமைப்புகளில் டெமோ கடவுக்குறியீட்டை உள்ளிடு.', 'Reset on this phone. To reset the teacher page too, enter the demo passcode in Settings.'));
+      return;
+    }
     fetch('/api/reset', { method: 'POST', headers: { 'X-Demo-Passcode': code } }).then(function(r){
       if (r.ok) r.clone().json().then(function(j){ noteReset(j.reset_at); }).catch(function(){});   // this phone is already clear
       toast(r.ok ? L('டெமோ மீட்டமைக்கப்பட்டது: இந்த போனும் ஆசிரியர் பக்கமும்.', 'Demo reset on this phone and the teacher page.')
@@ -837,9 +843,12 @@ function boot(){
   return loadData().then(function(){
     runChecks();
     render();
-    initSync({ onRemoteReset:function(){
-      resetLocal(); toast(L('ஆசிரியர் டெமோவை மீட்டமைத்தார். இந்த போன் புதிதாகத் தொடங்குகிறது.', 'The teacher reset the demo. This phone starts fresh.'));
-    } });
+    initSync({
+      onRemoteReset:function(){
+        resetLocal(); toast(L('ஆசிரியர் டெமோவை மீட்டமைத்தார். இந்த போன் புதிதாகத் தொடங்குகிறது.', 'The teacher reset the demo. This phone starts fresh.'));
+      },
+      onVoiceAvailabilityChanged:function(){ if (S.sheet === 'settings') renderSheet(); }
+    });
     initAudio();
     fetch('/data/eval_results.json', { cache:'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){ EVAL = j; if (S.panel === 'checks' || S.screen === 'checks') render(); }).catch(function(){});
     registerSW();

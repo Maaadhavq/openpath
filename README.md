@@ -8,7 +8,7 @@ A voice-first career and scheme guide for rural Tamil Nadu students in Classes 9
 - **Ask OpenPath:** common questions are answered by rules from the class data (no AI call). Other questions go to Sarvam-105B with roll numbers in place of names. It never decides eligibility; each student's phone does that.
 - **New students:** on the lock screen, "New student" asks for a roll number (26 or above; 01 to 25 are the sample class), an optional first name (shown to the teacher) and 3 pictures as a PIN. Their progress queues offline and syncs when the network returns; a roll number not on the roster appears on the teacher page with that first name (or "New student"), marked (new).
 
-**Live:** student app https://openpath-nx3v.onrender.com · teacher dashboard https://openpath-nx3v.onrender.com/teacher/ (free Render server: the first visit after 15 idle minutes takes about a minute).
+**Live:** [student app](https://openpath.rrex.cc/) · [teacher dashboard](https://openpath.rrex.cc/teacher/).
 
 **Panel prep:** `docs/DEEP_DIVE.md` explains the whole project and has 60 hard questions with answers, plus what to do when the demo breaks.
 
@@ -28,7 +28,7 @@ uvicorn server.main:app --reload --port 8000
 
 Open http://localhost:8000 (the microphone works on localhost) and http://localhost:8000/teacher/ in a second tab.
 
-Settings come from `.env` (git-ignored; see `.env.example`). With `FAKE_SARVAM=1`, voice answers return Kavya's canned answers and the app shows "(simulated voice)". Enter the `DEMO_PASSCODE` in the app's Settings sheet so voice works.
+Settings come from `.env` (git-ignored; see `.env.example`). With `FAKE_SARVAM=1`, voice answers return Kavya's canned answers and the app shows "(simulated voice)". For passcode-protected voice, enter `DEMO_PASSCODE` in Settings. Set `PUBLIC_VOICE=1` on a hosted demo to offer voice without a passcode. Public voice has a shared request limit and a daily cap on Sarvam calls. The teacher dashboard and class reset still require their own authorization.
 
 The service worker serves the app cache-first. After changing anything in `app/`, bump `CACHE` in `app/sw.js`, or tick "Update on reload" in DevTools.
 

@@ -111,7 +111,7 @@ export function sendTalk(wav, questionId, passcode){
   fd.append('audio', wav, 'answer.wav');
   fd.append('question_id', questionId);
   const ctl = new AbortController(), timer = setTimeout(function(){ ctl.abort(); }, 15000);
-  return fetch('/api/talk', { method: 'POST', body: fd, headers: { 'X-Demo-Passcode': passcode || '' }, signal: ctl.signal })
+  return fetch('/api/talk', { method: 'POST', body: fd, headers: passcode ? { 'X-Demo-Passcode': passcode } : {}, signal: ctl.signal })
     .then(function(r){
       clearTimeout(timer);
       if (!r.ok) { const e = new Error('talk ' + r.status); e.status = r.status; throw e; }

@@ -21,6 +21,6 @@ adb reverse tcp:8000 tcp:8000
 flutter run --dart-define=OPENPATH_API_URL=http://127.0.0.1:8000
 ~~~
 
-For the standard Android emulator, use `http://10.0.2.2:8000`. For a hosted API, use its HTTPS origin. Enter the demo voice passcode in the app's Settings. Voice suggestions require confirmation, and progress requests carry the same allowed fields as the web client.
+For the standard Android emulator, use `http://10.0.2.2:8000`. For a hosted API, use its HTTPS origin. If the API requires a passcode for voice, enter it in the app's Settings. Voice suggestions require confirmation, and progress requests carry the same allowed fields as the web client.
 
 Android debug builds permit HTTP for local development. The Android and iOS projects are included together. Building iOS requires Flutter and Xcode on a Mac. See the [pilot identity plan](../docs/FLUTTER_FOUNDATION.md) for the account work that follows the demo.

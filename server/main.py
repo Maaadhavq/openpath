@@ -63,8 +63,10 @@ def error(status: int, code: str, **extra) -> JSONResponse:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
     logging.basicConfig(level=settings.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    if not settings.demo_passcode:
-        log.warning("DEMO_PASSCODE is not set: /api/talk and /api/reset will refuse every request")
+    if not settings.demo_passcode and not settings.public_voice:
+        log.warning("DEMO_PASSCODE is not set: /api/talk will refuse every request")
+    if not (settings.demo_passcode or settings.teacher_code):
+        log.warning("DEMO_PASSCODE and TEACHER_CODE are not set: /api/reset will refuse every request")
     if not settings.fake_sarvam and not settings.sarvam_api_key:
         log.warning("SARVAM_API_KEY is not set and FAKE_SARVAM is off: voice answers will fail and the app falls back to taps")
 
@@ -77,6 +79,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="OpenPath", version=VERSION, docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings = settings
     limiter = RateLimiter(settings.talk_per_minute)
+    public_limiter = RateLimiter(settings.talk_per_minute)
+    public_daily_limiter = RateLimiter(settings.public_voice_daily_limit, window=86400)
     ask_limiter = RateLimiter(30)
     sync_limiter = RateLimiter(settings.sync_per_minute)
     wrong_codes = RateLimiter(20)              # at most 20 wrong teacher codes a minute per address
@@ -105,15 +109,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/health")
     def health():
         return {"ok": True, "version": VERSION, "fake": settings.fake_sarvam,
-                "passcode_set": bool(settings.demo_passcode), "teacher_code_set": bool(teacher_code),
+                "public_voice": settings.public_voice, "passcode_set": bool(settings.demo_passcode), "teacher_code_set": bool(teacher_code),
                 "sarvam_key_set": bool(settings.sarvam_api_key), "reset_at": store.reset_at,   # yes/no only, never the key
                 "models": {"stt": settings.stt_model, "llm": settings.llm_model, "tts": settings.tts_model}}
 
     @app.post("/api/talk")
     async def api_talk(request: Request):
-        if not limiter.allow(client_ip(request)):
+        authenticated = passcode_ok(request)
+        anonymous = settings.public_voice and not authenticated
+        # All anonymous callers share one budget, regardless of forwarded IP headers.
+        allowed = public_limiter.allow("anonymous") if anonymous else limiter.allow(client_ip(request))
+        if not allowed:
             return error(429, "rate_limited")
-        if not passcode_ok(request):
+        if not (authenticated or anonymous):
             return error(401, "bad_passcode")
         try:
             if int(request.headers.get("content-length") or 0) > MAX_TALK_BODY:
@@ -146,6 +154,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not settings.sarvam_api_key:
             log.error("talk failed q=%s: no SARVAM_API_KEY", qid)
             return error(502, "stt_failed", fallback="tap")
+        if anonymous and not public_daily_limiter.allow("anonymous"):
+            return error(429, "rate_limited")
         client = getattr(request.app.state, "http", None)
         own = client is None
         if own:

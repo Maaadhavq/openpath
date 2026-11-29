@@ -43,7 +43,8 @@ def fake_client():
         yield c
 
 
-def talk(c: TestClient, question_id: str = "home", audio: bytes | None = None, passcode: str = PASSCODE, extra: dict | None = None, headers: dict | None = None):
+def talk(c: TestClient, question_id: str = "home", audio: bytes | None = None, passcode: str | None = PASSCODE, extra: dict | None = None, headers: dict | None = None):
     data = {"question_id": question_id, **(extra or {})}
-    h = {"X-Demo-Passcode": passcode, **(headers or {})}
+    h = {"X-Demo-Passcode": passcode} if passcode is not None else {}
+    h.update(headers or {})
     return c.post("/api/talk", data=data, files={"audio": ("a.wav", audio if audio is not None else make_wav(), "audio/wav")}, headers=h)

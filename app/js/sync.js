@@ -5,7 +5,8 @@
 // every 15 s, and after a failure at 2, 4 and 8 s (the radio often needs a few seconds after airplane mode goes off).
 const QUEUE = 'op.queue', LAST = 'op.lastQueued', AT = 'op.syncedAt', SEEN = 'op.resetSeen';
 const FIELDS = ['step', 'path', 'plan_done', 'blocker', 'weeks', 'next_task', 'name'];
-let onRemoteReset = function(){}, checking = false, again = false;
+let onRemoteReset = function(){}, onVoiceAvailabilityChanged = function(){};
+let publicVoice = false, checking = false, again = false;
 let failed = false, sending = false, timer = null, retry = null, fails = 0;
 
 function load(k, d){ try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
@@ -18,6 +19,7 @@ function uuid(){
 
 export function initSync(opts){
   onRemoteReset = (opts && opts.onRemoteReset) || onRemoteReset;
+  onVoiceAvailabilityChanged = (opts && opts.onVoiceAvailabilityChanged) || onVoiceAvailabilityChanged;
   window.addEventListener('online', function(){ failed = false; fails = 0; flush(); checkReset(); });
   document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') { flush(); checkReset(); } });
   window.addEventListener('pageshow', function(){ flush(); checkReset(); });
@@ -29,12 +31,17 @@ export function initSync(opts){
 // Reset demo on the teacher page: the server's reset_at changes, and every phone that sees the new value clears its demo
 // data. A phone that has never checked just remembers the value; a server restart (reset_at null) is not a reset.
 export function noteReset(at){ if (at) save(SEEN, at); }
+export function isPublicVoice(){ return publicVoice; }
 export function checkReset(){
   if (navigator.onLine === false) return Promise.resolve();
   if (checking) { again = true; return Promise.resolve(); }   // check once more when this one ends
   checking = true;
   return fetch('/api/health', { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(h){
     if (!h) return;
+    if (publicVoice !== (h.public_voice === true)) {
+      publicVoice = h.public_voice === true;
+      onVoiceAvailabilityChanged();
+    }
     var now = h.reset_at || 'none', seen = load(SEEN, null);
     save(SEEN, now);
     if (seen && seen !== now && now !== 'none') onRemoteReset();

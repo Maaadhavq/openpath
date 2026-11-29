@@ -111,6 +111,7 @@ class _StudentHomeState extends State<_StudentHome> {
   final _name = TextEditingController();
   final _pin = <String>[];
   final _scroll = ScrollController();
+  late final AppLifecycleListener _lifecycle;
   (String, String)? _error;
   String? _registration;
   JsonMap? _registrationDetails;
@@ -131,7 +132,16 @@ class _StudentHomeState extends State<_StudentHome> {
   JsonMap? get currentPath => engine.pathById[c.pathId];
 
   @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(c.refreshVoiceAvailability()),
+    );
+  }
+
+  @override
   void dispose() {
+    _lifecycle.dispose();
     _phone.dispose();
     _newPhone.dispose();
     _familyName.dispose();
@@ -854,7 +864,7 @@ class _StudentHomeState extends State<_StudentHome> {
         ),
       ),
       _heading(localized(unanswered['q'])),
-      if (c.voiceConfigured)
+      if (c.voiceConfigured || _recording || _voiceBusy)
         OutlinedButton.icon(
           icon: Icon(_recording ? Icons.stop : Icons.mic_none),
           onPressed: _voiceBusy ? null : () => _toggleVoice(questionId),
@@ -1712,6 +1722,7 @@ class _StudentHomeState extends State<_StudentHome> {
   }
 
   void _openSettings() {
+    unawaited(c.refreshVoiceAvailability());
     setState(_clearVoice);
     _modal<void>(
       (sheetContext) => AnimatedBuilder(
@@ -1737,14 +1748,15 @@ class _StudentHomeState extends State<_StudentHome> {
             value: Theme.of(context).brightness == Brightness.dark,
             onChanged: c.setDarkMode,
           ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.mic_none),
-            title: Text(
-              t('குரலுக்கான டெமோ கடவுக்குறியீடு', 'Demo passcode for voice'),
+          if (!c.publicVoice)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.mic_none),
+              title: Text(
+                t('குரலுக்கான டெமோ கடவுக்குறியீடு', 'Demo passcode for voice'),
+              ),
+              onTap: () => _editPasscode(context),
             ),
-            onTap: () => _editPasscode(context),
-          ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.restart_alt),
@@ -1788,7 +1800,7 @@ class _StudentHomeState extends State<_StudentHome> {
         ],
       ),
     );
-    if (result != null && mounted) {
+    if (result != null && mounted && !c.publicVoice) {
       c.setPasscode(result);
       _notice(t('கடவுக்குறியீடு சேமிக்கப்பட்டது.', 'Voice passcode saved.'));
     }

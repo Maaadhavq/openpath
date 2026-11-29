@@ -22,10 +22,20 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="session")
 def server():
+    yield from _start_server(public_voice=False)
+
+
+@pytest.fixture(scope="session")
+def public_voice_server():
+    yield from _start_server(public_voice=True)
+
+
+def _start_server(*, public_voice: bool):
     port = _free_port()
-    env = dict(os.environ, FAKE_SARVAM="1", DEMO_PASSCODE=PASSCODE, OPENPATH_NO_DOTENV="1", SARVAM_API_KEY="", LOG_LEVEL="warning")
+    env = dict(os.environ, FAKE_SARVAM="1", DEMO_PASSCODE=PASSCODE, OPENPATH_NO_DOTENV="1", SARVAM_API_KEY="",
+               PUBLIC_VOICE="1" if public_voice else "0", LOG_LEVEL="warning")
     SHOTS.mkdir(exist_ok=True)
-    log = open(SHOTS / "server.log", "w", encoding="utf-8")
+    log = open(SHOTS / ("public-voice-server.log" if public_voice else "server.log"), "w", encoding="utf-8")
     proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "server.main:app", "--host", "127.0.0.1", "--port", str(port), "--workers", "1"],
                             cwd=ROOT, env=env, stdout=log, stderr=log)
     base = f"http://127.0.0.1:{port}"

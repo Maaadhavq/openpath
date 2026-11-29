@@ -20,6 +20,46 @@ void main() {
     File('assets/prompts.json').readAsStringSync(),
   );
 
+  test('enables public voice without a saved passcode', () async {
+    final original = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = original);
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    var health = <String, Object?>{'ok': true, 'public_voice': true};
+    var healthChecks = 0;
+    server.listen((request) async {
+      if (request.uri.path == '/api/health') {
+        healthChecks++;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(jsonEncode(health));
+      } else {
+        request.response.statusCode = HttpStatus.notFound;
+      }
+      await request.response.close();
+    });
+
+    final controller = await StudentController.load(
+      engine,
+      apiUrl: 'http://127.0.0.1:${server.port}',
+    );
+    addTearDown(controller.dispose);
+    await controller.refreshVoiceAvailability();
+    expect(healthChecks, 1);
+    expect(controller.publicVoice, isTrue);
+    expect(controller.voiceConfigured, isTrue);
+    expect(controller.passcode, isEmpty);
+
+    health = {'ok': true};
+    await controller.refreshVoiceAvailability();
+    expect(controller.publicVoice, isFalse);
+    expect(controller.voiceConfigured, isFalse);
+    controller.setPasscode('246810');
+    expect(controller.voiceConfigured, isTrue);
+  });
+
   test(
     'keeps rescheduled weeks until profile changes affect the plan',
     () async {
@@ -127,6 +167,12 @@ void main() {
       addTearDown(() => server.close(force: true));
       final requests = <({String method, String path, JsonMap body})>[];
       server.listen((request) async {
+        if (request.uri.path == '/api/health') {
+          request.response.headers.contentType = ContentType.json;
+          request.response.write('{"ok":true}');
+          await request.response.close();
+          return;
+        }
         final body =
             jsonDecode(await utf8.decoder.bind(request).join()) as JsonMap;
         requests.add((

@@ -41,6 +41,8 @@ class Settings:
     sarvam_base: str = "https://api.sarvam.ai"
     talk_per_minute: int = 20
     sync_per_minute: int = 600
+    public_voice: bool = False
+    public_voice_daily_limit: int = 200
 
 
 def load_settings() -> Settings:
@@ -62,4 +64,6 @@ def load_settings() -> Settings:
         sarvam_base=env("SARVAM_BASE", "https://api.sarvam.ai").rstrip("/"),
         talk_per_minute=int(env("TALK_PER_MINUTE", "20")),
         sync_per_minute=int(env("SYNC_PER_MINUTE", "600")),
+        public_voice=env("PUBLIC_VOICE", "0").strip() in ("1", "true", "yes"),
+        public_voice_daily_limit=int(env("PUBLIC_VOICE_DAILY_LIMIT", "200")),
     )

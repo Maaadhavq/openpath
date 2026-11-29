@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import json
 
+import pytest
+from playwright.sync_api import expect
+
 from helpers import FAKE_WAV, PASSCODE, open_app, unlock_kavya
 
 
@@ -53,6 +56,27 @@ def test_wrong_passcode_asks_for_it(page, server):
     assert "Enter the demo passcode in Settings" in page.inner_text("#toast")
     page.click("[data-act=ans][data-o=repair]")          # taps still work
     assert page.evaluate("window.OPENPATH.S().answers.home") == "repair"
+
+
+@pytest.mark.parametrize('viewport', [{'width': 1280, 'height': 800}, {'width': 390, 'height': 844}])
+def test_public_voice_works_without_a_passcode(page, public_voice_server, viewport):
+    page.set_viewport_size(viewport)
+    open_app(page, public_voice_server)
+    page.locator('[data-act=settings]').filter(visible=True).click()
+    dialog = page.get_by_role('dialog', name='Settings')
+    expect(dialog).to_be_visible()
+    expect(dialog.locator('#passcode')).to_have_count(0)
+    dialog.get_by_role('button', name='Close').click()
+    unlock_kavya(page)
+
+    with page.expect_request('**/api/talk') as request:
+        speak_and_stop(page, 'home')
+    assert 'x-demo-passcode' not in request.value.headers
+    assert page.evaluate("localStorage.getItem('op.passcode')") is None
+    page.wait_for_selector('.tile.suggested[data-o=accounts]')
+    assert page.evaluate('window.OPENPATH.S().answers.home') is None
+    page.click('.tile.suggested')
+    assert page.evaluate('window.OPENPATH.S().answers.home') == 'accounts'
 
 
 def test_voice_plays_confirm_clips(browser, server):

@@ -4,6 +4,8 @@ OpenPath is a Tamil and English career and government scheme guide for students 
 
 [Open the student app](https://openpath.rrex.cc/) · [Open the teacher dashboard](https://openpath.rrex.cc/teacher/)
 
+The demo runs on the team's Linux server and is published through a Cloudflare Tunnel.
+
 - **Students** can install the web app, explore career paths, check scheme eligibility on their phone, and follow a four-week plan offline.
 - **Voice** is optional and requires an internet connection. Sarvam suggests a picture answer from the recording, and the student confirms by tapping. The live demo offers voice without a passcode and caps public requests. Private deployments require a demo passcode by default and can opt in with `PUBLIC_VOICE=1`.
 - **Teachers** sign in with a class code to see students’ paths, plan progress, and blockers. Scheme eligibility answers stay on the student’s device.

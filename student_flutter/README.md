@@ -14,13 +14,13 @@ To try the offline demo, tap Open demo family, choose Kavya, and tap Sun, Leaf, 
 
 ## Demo voice and progress sync
 
-Start the API as described in the [repository setup](../README.md). Configure the native client at build time with `OPENPATH_API_URL`. For a USB-connected Android phone, forward the local server port:
+Start the API as described in the [repository README](../README.md). Configure the native client at build time with `OPENPATH_API_URL`. For a USB-connected Android phone, forward the local server port:
 
 ~~~sh
 adb reverse tcp:8000 tcp:8000
 flutter run --dart-define=OPENPATH_API_URL=http://127.0.0.1:8000
 ~~~
 
-For the standard Android emulator, use `http://10.0.2.2:8000`. For a hosted API, use its HTTPS origin. If the API requires a passcode for voice, enter it in the app's Settings. Voice suggestions require confirmation, and progress requests carry the same allowed fields as the web client.
+For the standard Android emulator, use `http://10.0.2.2:8000`. For the hosted demo, build with `--dart-define=OPENPATH_API_URL=https://openpath.rrex.cc`; that server runs behind the team's Cloudflare Tunnel and does not use Render. If a private API requires a passcode for voice, enter it in the app's Settings. Voice suggestions require confirmation, and progress requests carry the same allowed fields as the web client.
 
 Android debug builds permit HTTP for local development. The Android and iOS projects are included together. Building iOS requires Flutter and Xcode on a Mac. See the [pilot identity plan](../docs/FLUTTER_FOUNDATION.md) for the account work that follows the demo.
